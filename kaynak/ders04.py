@@ -1,15 +1,20 @@
-"""4. ders: duz yaklasma ile inis - kucuk adimli surum.
+"""4. ders: duz yaklasma ile inis - kucuk adimli surum. Dil: ogretmen pilotun resmi brifingi (siz hitabi).
 Her adim: kimlik, metin, ses (okunus), isaretler, gecis kosulu.
   bosluk=True        : [BOSLUK] beklenir
   arg=[(no,min,max)] : kokpit anahtari bu aralikta olmadan gecilmez
+  hedef='id'         : siradaki adim yerine buraya gecer
+  dal=[(bayrak,id)]  : bayrak acikse bu adima gecer
+  canli=True         : metindeki {YAKIT} oyundan okunan yakitla her saniye guncellenir
 """
 from mizlib import *
 AD = "4. Ders: Düz Yaklaşma ile İniş"
+YAKIT_KG = 2000                # brifing sirasinda da yakit yaniyor, baslangic yakiti artirildi
 U = 7039                       # oyuncunun ucagi
 OFF = (-0.3, 0.3)
-BOS = "\n\n[BOŞLUK ÇUBUĞU] ile devam et."
-YAP = "\n\nYaptıktan sonra [BOŞLUK ÇUBUĞU]'na bas. Kontrol edeceğim."
-OTO = "\n\nDoğru yapınca kendiliğinden devam edeceğim."
+BOS = "\n\nHazır olduğunuzda [BOŞLUK ÇUBUĞU]'na basınız."
+YAP = "\n\nTamamladığınızda [BOŞLUK ÇUBUĞU]'na basınız. Konum kontrol edilecektir."
+OTO = "\n\nKonum doğrulandığında ders kendiliğinden ilerler."
+HATA = "TEYİT EDİLEMEDİ: "
 
 YAKIT   = (0.65, -0.436, 0.364, 0.09)
 ADI     = (0.683, -0.415, 0.0, 0.10)
@@ -20,315 +25,344 @@ HIZFREN = (0.507, -0.539, -0.432, 0.05)
 EPUISIK = (0.082, -0.628, -0.442, 0.05)
 HUD     = ("PTR-HUD-CENTER", 0.16)
 
-S = []
-def adim(id, metin, ses, isaret=(), bosluk=False, arg=(), kosul=None, enaz=1, hata=None, once=(), mandal=None):
-    S.append(dict(id=id, metin=metin, ses=ses, isaret=list(isaret), bosluk=bosluk, arg=list(arg), kosul=kosul, enaz=enaz, hata=hata, once=list(once), mandal=mandal))
+# --- yakit igneleri: AL = arg 613, FR = arg 614 (mainpanel_init.lua olcegi, libre) ---
+def igne(lb):
+    L = [0, 500, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 4200]; A = [0, .1, .2, .301, .401, .502, .603, .702, .801, .84]
+    if lb <= 0: return -1
+    for i in range(9):
+        if lb <= L[i + 1]: return round(A[i] + (A[i + 1] - A[i]) * (lb - L[i]) / (L[i + 1] - L[i]), 4)
+    return 1
+AL_AGIR, FR_AGIR = 3101, 3102
+def agir(coklu, az): return [[c_arg(coklu, igne(x), igne(x + 100)), c_arg(az, -1, igne(x - 250))] for x in range(300, 4200, 100)]
+YARDIMCI = [('yakit_igne', AL_AGIR, agir(613, 614)), ('yakit_igne', FR_AGIR, agir(614, 613))]   # (adim, bayrak, kosullar)
 
-# ---------------------------------------------------------------- 1. HAZIRLIK (duraklatilmis)
+S = []
+def adim(id, metin, ses, isaret=(), bosluk=False, arg=(), kosul=None, enaz=1, hata=None, once=(), mandal=None, hedef=None, dal=(), canli=False):
+    S.append(dict(id=id, metin=metin, ses=ses, isaret=list(isaret), bosluk=bosluk, arg=list(arg), kosul=kosul, enaz=enaz, hata=hata, once=list(once), mandal=mandal, hedef=hedef, dal=list(dal), canli=canli))
+
+# ---------------------------------------------------------------- 1. YAKLASMA ONCESI KONTROLLER (duraklatilmis)
 adim("giris",
- "4. DERS: DÜZ YAKLAŞMA İLE İNİŞ\n\nUçak şu an havada duruyor, acelen yok. Her adımda TEK bir iş yapacaksın.\n\n- Yapacağın yer kokpitte işaret kutusuyla gösterilir.\n- Anahtarlarda konumu kontrol ederim. Yanlışsa ilerlemem ve ne yapman gerektiğini söylerim.\n- Fare: anahtarın üstüne gel; sağ tık yukarı, sol tık aşağı iter.\n- Bir adımda takılırsan: telsiz menüsünü aç ([\\], Türkçe klavyede Enter'ın solundaki virgül tuşu) > F10 > \"Bu adımı geç\"." + BOS,
- "Dördüncü derse hoş geldin. Bu derste düz yaklaşmayla iniş yapacağız. Uçak şu an havada duruyor, acelen yok. Her adımda tek bir iş yapacaksın. Yapacağın yeri kokpitte işaret kutusuyla göstereceğim, anahtarları da kontrol edeceğim. Hazır olunca boşluk çubuğuna bas.",
+ "4. DERS BRİFİNGİ: DÜZ YAKLAŞMA İLE İNİŞ\n\nKartal 1, burası Öğretmen Pilot. Bugünkü göreviniz, uçağı düz yaklaşma ile Gudauta meydanına indirmektir.\n\n- Uçak havada sabit tutuluyor. Kontrolleri acele etmeden yapınız.\n- Kullanacağınız her düğme ve gösterge kokpitte kutuyla işaretlenir.\n- Anahtarların konumu kontrol edilir. Konum yanlışsa ders ilerlemez ve düzeltme bildirilir.\n- Fare: sağ tık anahtarı yukarı, sol tık aşağı alır.\n- Bir adımı atlamak için: telsiz menüsü ([\\], Türkçe klavyede Enter'ın solundaki virgül tuşu) > F10 > \"Bu adımı geç\"." + BOS,
+ "Kartal Bir, burası öğretmen pilot. Bugünkü göreviniz, uçağı düz yaklaşma ile Gudauta meydanına indirmektir. Uçağınız şu anda havada sabit tutuluyor. Kontrolleri sırayla ve acele etmeden yapacağız. Kullanacağınız her düğme kokpitte kutuyla işaretlenecektir. Hazır olduğunuzda boşluk çubuğuna basınız.",
  bosluk=True, enaz=3)
 
 adim("yakit_oku",
- "YAKIT 1/4: TOPLAM YAKITI OKU\n\nNEREDE: Sağ aşağıda. Sağ ekranın (MFD) sağ altında, sağ dizinin üstündeki yuvarlak FUEL göstergesi. Kutuyla işaretli.\n\nYAP: Göstergenin alt kısmındaki rakamlı pencereyi oku. Bu, toplam yakıttır (libre). Şu an 2800 civarında, yani iniş için yeterli." + BOS,
- "Önce yakıta bakalım. Sağ aşağıya bak. Sağ ekranın sağ altında, yuvarlak yakıt göstergesi var. Alt kısmındaki rakam toplam yakıtını gösterir. İki bin sekiz yüz libre civarında olmalı.",
- [YAKIT], bosluk=True)
+ "YAKIT KONTROLÜ 1/4: TOPLAM YAKIT\n\nYERİ: Sağ dizinizin üzerinde, sağ ekranın sağ altındaki yuvarlak yakıt göstergesi (FUEL).\n\nİŞLEM: Göstergenin alt kısmındaki rakamı okuyunuz. Bu rakam, uçaktaki toplam yakıttır (libre).\n\nŞU ANKİ YAKITINIZ: {YAKIT}\nBu iniş için gereken en az miktar: 1500 libre.\n\nNot: Uçak sabit tutulurken de motor yakıt harcar; değer yavaşça azalır." + BOS,
+ "Yakıt kontrolü ile başlıyoruz. Sağ dizinizin üzerindeki yuvarlak yakıt göstergesine bakınız. Alt kısımdaki rakam, toplam yakıtınızı gösterir. Ekranda yazan değerle karşılaştırınız.",
+ [YAKIT], bosluk=True, canli=True)
 
 adim("yakit_sec",
- "YAKIT 2/4: YAKIT SEÇİCİ DÜĞME\n\nNEREDE: Ortada, bacaklarının arasındaki panelin sağ tarafı. Üstünde FUEL QTY SEL yazan döner düğme.\n\nYAP: Düğme NORM konumunda olmalı. Değilse sağ veya sol tıkla ya da fare tekerleğiyle NORM'a çevir. Bu düğme, az önceki göstergenin hangi depoları göstereceğini seçer." + YAP,
- "Şimdi yakıt seçici düğme. Ortada, bacaklarının arasındaki panelin sağ tarafında. Düğme norm konumunda olmalı. Değilse norm konumuna çevir, sonra boşluk çubuğuna bas.",
+ "YAKIT KONTROLÜ 2/4: GÖSTERGE SEÇİCİSİ\n\nYERİ: Bacaklarınızın arasındaki orta panelin sağ tarafı. Üzerinde FUEL QTY SEL (yakıt göstergesi seçici) yazan döner düğme.\n\nİŞLEM: Düğmenin NORM (normal) konumunda olduğunu teyit ediniz. Değilse fare tekerleğiyle NORM'a getiriniz.\n\nNEDEN: Bu düğme, göstergedeki iki iğnenin hangi depoları ölçeceğini seçer. NORM'da ana depolar ölçülür." + YAP,
+ "Bacaklarınızın arasındaki orta panelin sağ tarafında, yakıt göstergesi seçicisi bulunur. Düğmenin normal konumda olduğunu teyit ediniz, ardından boşluk çubuğuna basınız.",
  ["PTR-CDCP-TMB-FMODE-158"], bosluk=True, arg=[(158, 0.05, 0.15)],
- hata="FUEL QTY SEL düğmesi NORM'da değil. Düğmenin üstünde fare tekerleğini çevir, işaret çizgisi NORM yazısını göstersin.")
+ hata="Gösterge seçicisi NORM konumunda değil. Düğmenin üzerinde fare tekerleğini çeviriniz; çizgi NORM yazısını göstermelidir.")
 
 adim("yakit_igne",
- "YAKIT 3/4: DENGEYE BAK\n\nNEREDE: Yine sağdaki yuvarlak FUEL göstergesi.\n\nYAP: İki iğneye bak. AL arka ve sol depolar, FR ön ve sağ depolardır. İğnelerin dibinde KIRMIZI görünmüyorsa yakıt dengelidir. Yapacak bir şey yok, sadece bak." + BOS,
- "Tekrar sağdaki yakıt göstergesine bak. İki iğnenin dibinde kırmızı görünmüyorsa yakıt dengelidir.",
- [YAKIT], bosluk=True)
+ "YAKIT KONTROLÜ 3/4: DENGE\n\nYERİ: Sağdaki yuvarlak yakıt göstergesinin iki iğnesi.\n- AL iğnesi: ARKA gövde ve SOL kanat depoları.\n- FR iğnesi: ÖN gövde ve SAĞ kanat depoları.\n\nKIRMIZI NE DEMEK: İğnelerden birinin dibinde kırmızı görünüyorsa iki iğne birbirinden fazla ayrılmıştır; yakıt dengesizdir. Büyük değeri gösteren taraf ağırdır ve uçağın burnu ile kuyruğu arasındaki denge bozulur.\n\nİŞLEM: İğneleri inceleyiniz. İki iğnenin değerini ders de okur; dengesizlik varsa bir sonraki adımda düzeltme yaptırılır." + BOS,
+ "Şimdi göstergenin iki iğnesini inceleyiniz. Bir iğne arka depoları, diğeri ön depoları gösterir. İğnenin dibinde kırmızı görünüyorsa, yakıt ön ve arka depolar arasında dengesizdir. Dengesizlik varsa bir sonraki adımda birlikte düzelteceğiz. Boşluk çubuğuna basınız.",
+ [YAKIT], bosluk=True, enaz=4, dal=[(AL_AGIR, "bes_aft"), (FR_AGIR, "bes_fwd")], hedef="bes_norm")
 
-adim("yakit_besleme",
- "YAKIT 4/4: MOTOR BESLEME DÜĞMESİ\n\nNEREDE: Sol konsol. Sola ve aşağıya bak: gaz kolunun arkasında, dış duvar tarafında, FUEL panelindeki ENGINE FEED düğmesi.\n\nYAP: Düğme NORM konumunda olmalı. NORM'da yakıt kendiliğinden dengelenir. Dengesizlik olsaydı bu düğmeyle düzeltirdin." + YAP,
- "Şimdi sola ve aşağıya bak. Gaz kolunun arkasında, motor besleme düğmesi var. Norm konumunda olmalı. Kontrol et ve boşluk çubuğuna bas.",
+adim("bes_aft",
+ "YAKIT KONTROLÜ 4/4: DENGESİZLİK VAR, ARKA DEPOLAR AĞIR\n\nDURUM: AL iğnesi FR iğnesinden belirgin biçimde yüksek. Motoru bir süre yalnızca arka depolardan besleyeceğiz.\n\nYERİ: Sol konsol, gaz kolunun arkası. Üzerinde ENGINE FEED (motor besleme) yazan döner düğme.\n\nİŞLEM: Düğmeyi AFT (arka) konumuna getiriniz. NORM'dan bir kademe ileridedir; fare tekerleğini kullanınız.\n\nSONRASI: Beklemenize gerek yok. Diğer kontroller sırasında iğneler yaklaşır; uçuştan önce düğmeyi NORM'a birlikte alacağız." + YAP,
+ "Yakıt dengesiz. Arka depolar daha ağır. Sola ve aşağıya bakınız. Gaz kolunun arkasındaki motor besleme düğmesini bir kademe ilerletip arka depo konumuna getiriniz. Uçuştan önce normal konuma geri alacağız.",
+ ["PTR-FUELCP-TMB-ENGFEED-556"], bosluk=True, arg=[(556, 0.16, 0.24)], hedef="isik_inis",
+ hata="ENGINE FEED düğmesi AFT konumunda değil. Sıra şöyledir: OFF, NORM, AFT, FWD. Fare tekerleğiyle AFT'a getiriniz.")
+
+adim("bes_fwd",
+ "YAKIT KONTROLÜ 4/4: DENGESİZLİK VAR, ÖN DEPOLAR AĞIR\n\nDURUM: FR iğnesi AL iğnesinden belirgin biçimde yüksek. Motoru bir süre yalnızca ön depolardan besleyeceğiz.\n\nYERİ: Sol konsol, gaz kolunun arkası. Üzerinde ENGINE FEED (motor besleme) yazan döner düğme.\n\nİŞLEM: Düğmeyi FWD (ön) konumuna getiriniz. NORM'dan iki kademe ileridedir; fare tekerleğini kullanınız.\n\nSONRASI: Beklemenize gerek yok. Diğer kontroller sırasında iğneler yaklaşır; uçuştan önce düğmeyi NORM'a birlikte alacağız." + YAP,
+ "Yakıt dengesiz. Ön depolar daha ağır. Sola ve aşağıya bakınız. Gaz kolunun arkasındaki motor besleme düğmesini iki kademe ilerletip ön depo konumuna getiriniz. Uçuştan önce normal konuma geri alacağız.",
+ ["PTR-FUELCP-TMB-ENGFEED-556"], bosluk=True, arg=[(556, 0.26, 0.34)], hedef="isik_inis",
+ hata="ENGINE FEED düğmesi FWD konumunda değil. Sıra şöyledir: OFF, NORM, AFT, FWD. Fare tekerleğiyle FWD'ye getiriniz.")
+
+adim("bes_norm",
+ "YAKIT KONTROLÜ 4/4: MOTOR BESLEME\n\nDURUM: İki iğne birbirine yakın. Yakıt dengesi iniş için uygundur.\n\nYERİ: Sol konsol, gaz kolunun arkası. Üzerinde ENGINE FEED (motor besleme) yazan döner düğme.\n\nİŞLEM: Düğmenin NORM (normal) konumunda olduğunu teyit ediniz. NORM'da motor ön ve arka depolardan birlikte beslenir ve denge kendiliğinden korunur." + YAP,
+ "Yakıt dengesi uygundur. Şimdi sola ve aşağıya bakınız. Gaz kolunun arkasındaki motor besleme düğmesinin normal konumda olduğunu teyit ediniz, ardından boşluk çubuğuna basınız.",
  ["PTR-FUELCP-TMB-ENGFEED-556"], bosluk=True, arg=[(556, 0.05, 0.15)],
- hata="ENGINE FEED düğmesi NORM'da değil. Düğmenin üstünde fare tekerleğini çevir ve NORM'a getir.")
+ hata="ENGINE FEED düğmesi NORM konumunda değil. Düğmenin üzerinde fare tekerleğini çevirerek NORM'a getiriniz.")
 
 adim("isik_inis",
- "İNİŞ IŞIĞINI AÇ\n\nNEREDE: Sol dizinin üstündeki panel. İniş takımı kolunun (ucu tekerlek biçimli kol) sol altında, LIGHTS yazan üç konumlu anahtar.\n\nYAP: Anahtarı en YUKARI, LANDING konumuna al. Üstüne gelip sağ tıkla.\n\nKule ve diğer pilotlar seni daha kolay görür." + YAP,
- "Sol dizinin üstündeki panele bak. İniş takımı kolunun sol altında ışık anahtarı var. Anahtarı en yukarı, iniş konumuna al ve boşluk çubuğuna bas.",
+ "İNİŞ IŞIĞI: AÇIK\n\nYERİ: Sol dizinizin üzerindeki panel. İniş takımı kolunun (ucu tekerlek biçimli kol) sol altında, LIGHTS (ışıklar) yazan üç konumlu anahtar.\n- YUKARI (LANDING): iniş ışığı\n- ORTA (OFF): kapalı\n- AŞAĞI (TAXI): yer hareketi ışığı\n\nİŞLEM: Anahtarı YUKARI, LANDING konumuna alınız.\n\nNEDEN: Kule ve diğer uçaklar sizi daha erken görür." + YAP,
+ "İniş ışığı. Sol dizinizin üzerindeki panelde, iniş takımı kolunun sol altındaki ışık anahtarını en yukarı konuma alınız. Ardından boşluk çubuğuna basınız.",
  ["PTR-LGCP-TMB-LIGHTS-360"], bosluk=True, arg=[(360, 0.7, 1)],
- hata="LIGHTS anahtarı LANDING'de değil. Anahtar en YUKARIDA olmalı: üstüne gel ve sağ tıkla.")
+ hata="Işık anahtarı LANDING konumunda değil. Anahtar en YUKARIDA olmalıdır; üzerine gelip sağ tıklayınız.")
 
 adim("master_arm",
- "MASTER ARM KAPALI MI?\n\nNEREDE: Sol ekranın (MFD) hemen solundaki dar panel. MASTER ARM yazan anahtar.\n\nYAP: Anahtar ORTADA, OFF konumunda olmalı. Yukarısı silahları açar, aşağısı SIMULATE'dir." + YAP,
- "Sol ekranın hemen solundaki dar panele bak. Master arm anahtarı ortada, yani kapalı olmalı. Kontrol et ve boşluk çubuğuna bas.",
+ "SİLAH ANA EMNİYETİ: KAPALI\n\nYERİ: Sol ekranın hemen solundaki dar panel. Üzerinde MASTER ARM (silah ana emniyeti) yazan üç konumlu anahtar.\n- YUKARI (MASTER ARM): Silahlar ateşlenebilir.\n- ORTA (OFF): Silahlar kilitlidir, ateşlenemez.\n- AŞAĞI (SIMULATE): Eğitim konumudur. Nişan bilgileri görünür, ancak silah bırakılmaz.\n\nİŞLEM: Anahtarın ORTA konumda olduğunu teyit ediniz. İniş her zaman silahlar kilitliyken yapılır." + YAP,
+ "Silah ana emniyeti. Sol ekranın hemen solundaki dar panele bakınız. Anahtar yukarıdayken silahlar ateşlenebilir, ortadayken kilitlidir, aşağıdayken yalnızca eğitim amaçlı çalışır. İniş için orta konumda olduğunu teyit ediniz.",
  ["PTR-CLCP-TMB-MASTER-105"], bosluk=True, arg=[(105, *OFF)],
- hata="MASTER ARM ortada (OFF) değil. Yukarıdaysa sol tıkla, aşağıdaysa sağ tıkla.")
+ hata="Silah ana emniyeti orta konumda değil. Anahtar yukarıdaysa sol, aşağıdaysa sağ tıklayınız.")
 
 adim("laser_arm",
- "LASER ARM KAPALI MI?\n\nNEREDE: Aynı dar panel. MASTER ARM'ın biraz üstündeki LASER ARM anahtarı.\n\nYAP: Anahtar AŞAĞIDA, OFF konumunda olmalı." + YAP,
- "Aynı panelde, biraz yukarıda lazer anahtarı var. Aşağıda, yani kapalı olmalı. Kontrol et ve boşluk çubuğuna bas.",
+ "LAZER EMNİYETİ: KAPALI\n\nYERİ: Aynı dar panelde, silah ana emniyetinin biraz üstünde LASER ARM (lazer emniyeti) yazan anahtar.\n- YUKARI: Lazer ateşlenebilir.\n- AŞAĞI (OFF): Lazer kapalıdır.\n\nİŞLEM: Anahtarın AŞAĞIDA olduğunu teyit ediniz.\n\nNEDEN: Lazer, yerdeki personelin gözüne kalıcı zarar verebilir." + YAP,
+ "Lazer emniyeti. Aynı panelde, biraz yukarıdaki anahtarın aşağıda, yani kapalı olduğunu teyit ediniz.",
  ["PTR-CLCP-TMB-LASER-103"], bosluk=True, arg=[(103, *OFF)],
- hata="LASER ARM kapalı değil. Anahtarın üstüne gel ve sol tıkla; aşağı insin.")
+ hata="Lazer emniyeti kapalı değil. Anahtarın üzerine gelip sol tıklayınız; aşağı inmelidir.")
 
 adim("ufuk_hud",
- "UFUK KONTROLÜ 1/3: HUD\n\nNEREDE: Tam karşında, ön camdaki yeşil gösterge (HUD).\n\nYAP: Uzun ufuk çizgisine bak. Burnun ne kadar yukarıda veya aşağıda, kanatların ne kadar yatık olduğunu aklında tut. Birazdan iki göstergeyle karşılaştıracaksın." + BOS,
- "Şimdi ufuk göstergelerini karşılaştıracağız. Önce tam karşındaki yeşil göstergeye bak. Burnun ve kanatların durumunu aklında tut.",
+ "DURUM GÖSTERGELERİ 1/3: ÖN CAM GÖSTERGESİ (HUD)\n\nYERİ: Tam karşınızda, ön camdaki yeşil gösterge.\n\nİŞLEM: Uzun yatay çizgi ufuktur. Burnun ufka göre yüksekliğini ve kanatların yatışını belirleyiniz. Bu değeri sonraki iki göstergeyle karşılaştıracaksınız.\n\nNEDEN: Üç gösterge aynı durumu vermelidir. Biri farklıysa arızalı olabilir." + BOS,
+ "Durum göstergelerini karşılaştıracağız. Önce tam karşınızdaki yeşil göstergeye bakınız. Burnun ve kanatların ufka göre durumunu belirleyiniz.",
  [HUD], bosluk=True)
 
 adim("ufuk_adi",
- "UFUK KONTROLÜ 2/3: ANA UFUK GÖSTERGESİ (ADI)\n\nNEREDE: Ortada, bacaklarının arasındaki panelde, üstü mavi altı koyu renkli büyük küre.\n\nYAP: Küredeki burun ve yatış durumu HUD ile aynı mı diye bak." + BOS,
- "Şimdi ortada, bacaklarının arasındaki paneldeki küreye bak. Bu ana ufuk göstergesi. Az önce gördüğünle aynı durumu göstermeli.",
+ "DURUM GÖSTERGELERİ 2/3: ANA UFUK GÖSTERGESİ (ADI)\n\nYERİ: Bacaklarınızın arasındaki orta panelde bulunan büyük küre. Üst yarısı gökyüzünü, alt yarısı yeri temsil eder.\n\nİŞLEM: Kürenin gösterdiği burun ve kanat durumunun ön cam göstergesiyle aynı olduğunu teyit ediniz." + BOS,
+ "Şimdi bacaklarınızın arasındaki orta panelde bulunan küreye bakınız. Bu, ana ufuk göstergesidir. Ön cam göstergesiyle aynı durumu gösterdiğini teyit ediniz.",
  [ADI], bosluk=True)
 
 adim("ufuk_sai",
- "UFUK KONTROLÜ 3/3: YEDEK UFUK GÖSTERGESİ\n\nNEREDE: Sağ ekranın (MFD) üstündeki küçük yuvarlak ufuk göstergesi. Kutulardan biri göstergeyi, diğeri sağ altındaki düğmesini gösterir.\n\nYAP: O da aynı durumu göstermeli. Farklıysa düğmesine sol tıklayıp basılı tut, sonra bırak; gösterge sıfırlanır." + BOS,
- "Son olarak sağ ekranın üstündeki küçük yedek göstergeye bak. O da aynı durumu göstermeli. Farklıysa düğmesine basılı tutup bırak.",
+ "DURUM GÖSTERGELERİ 3/3: YEDEK UFUK GÖSTERGESİ\n\nYERİ: Sağ ekranın üzerindeki küçük yuvarlak gösterge. İkinci kutu, göstergenin sağ altındaki ayar düğmesini işaretler.\n\nİŞLEM: Aynı durumu gösterdiğini teyit ediniz. Farklıysa ayar düğmesine sol tıklayıp kısa süre basılı tutunuz ve bırakınız; gösterge kendini düzeltir.\n\nNEDEN: Ana sistemler arızalanırsa uçağı bu göstergeyle uçurursunuz." + BOS,
+ "Son olarak, sağ ekranın üzerindeki küçük yedek ufuk göstergesine bakınız. Aynı durumu gösterdiğini teyit ediniz. Farklıysa ayar düğmesine basılı tutup bırakınız.",
  [SAI, "PTR-SAI-LVR-CAGE-P-66"], bosluk=True)
 
 adim("altimetre_basinc",
- "ALTİMETRE 1/3: BASINÇ AYARI\n\nNEREDE: Orta panelin sağ üstündeki yuvarlak yükseklik saati (altimetre). Ayar düğmesi saatin sol alt köşesinde.\n\nYAP: Saatin içindeki küçük basınç penceresinde 29.92 yazmalı. Değilse ayar düğmesinin üstünde fare tekerleğini çevir." + YAP,
- "Şimdi yükseklik saatine bak. Orta panelin sağ üstünde. Küçük pencerede yirmi dokuz doksan iki yazmalı. Değilse sol alt köşedeki düğmeyi fare tekerleğiyle çevir ve boşluk çubuğuna bas.",
+ "ALTİMETRE 1/3: BASINÇ AYARI 29.92\n\nYERİ: Orta panelin sağ üstündeki yuvarlak yükseklik göstergesi (altimetre). Ayar düğmesi göstergenin sol alt köşesindedir.\n\nİŞLEM: Göstergenin içindeki küçük pencerede 29.92 değerini teyit ediniz. Farklıysa ayar düğmesinin üzerinde fare tekerleğini çeviriniz.\n\nNEDEN: Altimetre yüksekliği hava basıncından hesaplar. Yanlış basınç, yanlış yükseklik demektir." + YAP,
+ "Altimetre ayarı. Orta panelin sağ üstündeki yükseklik göstergesine bakınız. Küçük pencerede yirmi dokuz doksan iki değerini teyit ediniz. Farklıysa sol alt köşedeki düğmeyi fare tekerleğiyle çeviriniz.",
  [ALTI, "PTR-ALT-LVR-SET-62"], bosluk=True, arg=[(58, 0.85, 0.99), (57, 0.85, 0.99)],
- hata="Basınç 29.92 görünmüyor. Altimetrenin sol alt köşesindeki düğmenin üstünde fare tekerleğini çevir. Pencerede 29.92 yazıyorsa ve ilerlemiyorsa: telsiz menüsü > F10 > \"Bu adımı geç\".")
+ hata="Basınç 29.92 olarak okunamadı. Altimetrenin sol alt köşesindeki düğmenin üzerinde fare tekerleğini çeviriniz. Pencerede 29.92 yazdığı hâlde ders ilerlemiyorsa: telsiz menüsü > F10 > \"Bu adımı geç\".")
 
 adim("altimetre_pneu",
- "ALTİMETRE 2/3: YEDEK MODU DENE\n\nNEREDE: Aynı saatin sağ alt köşesindeki küçük kol.\n\nYAP: Kola sağ tıkla (PNEU). Saatin üstünde PNEU yazan küçük bayrak çıkar. Yükseklik, HUD'daki yükseklikten en fazla 75 feet farklı olmalı." + OTO,
- "Aynı saatin sağ alt köşesinde küçük bir kol var. Sağ tıkla. Saatte pinömatik yazısı çıkacak. Yükseklik öndeki göstergeyle neredeyse aynı kalmalı.",
+ "ALTİMETRE 2/3: YEDEK ÇALIŞMA DENEMESİ\n\nYERİ: Altimetrenin sağ alt köşesindeki küçük kol.\n- ELECT: Elektrikli, normal çalışma.\n- PNEU: Yalnızca hava basıncıyla çalışan yedek mod.\n\nİŞLEM: Kola SAĞ tıklayınız. Göstergede PNEU yazılı küçük bayrak belirir. Yükseklik, ön cam göstergesindekinden en fazla 75 feet farklı olmalıdır." + OTO,
+ "Altimetrenin sağ alt köşesindeki küçük kola sağ tıklayınız. Gösterge yedek çalışmaya geçer. Yüksekliğin ön cam göstergesiyle uyumlu olduğunu teyit ediniz.",
  ["PTR-ALT-TMB-MODE-60", ALTI], kosul=[[c_arg(61, 0.5, 1)], [c_arg(60, 0.5, 1)]], enaz=3,
- hata="Mod kolu henüz PNEU'ya geçmedi. Altimetrenin sağ alt köşesindeki kola SAĞ tıkla ve bir saniye basılı tut.")
+ hata="Altimetre yedek moda (PNEU) geçmedi. Sağ alt köşedeki kola SAĞ tıklayıp bir saniye basılı tutunuz.")
 
 adim("altimetre_elect",
- "ALTİMETRE 3/3: NORMAL MODA DÖN\n\nNEREDE: Aynı kol.\n\nYAP: Bu kez SOL tıkla (ELECT). PNEU bayrağı kaybolmalı." + OTO,
- "Şimdi aynı kola sol tıkla. Yazı kaybolsun, saat normal moda dönsün.",
+ "ALTİMETRE 3/3: NORMAL ÇALIŞMAYA DÖNÜŞ\n\nYERİ: Aynı kol.\n\nİŞLEM: Bu kez SOL tıklayınız (ELECT). PNEU bayrağı kaybolmalıdır." + OTO,
+ "Aynı kola bu kez sol tıklayınız. Altimetre normal çalışmaya döner.",
  ["PTR-ALT-TMB-MODE-60", ALTI], kosul=[[c_arg(61, -1, 0.3), c_arg(60, -1, 0.3)]], enaz=4,
- hata="Saat hâlâ PNEU modunda. Aynı kola SOL tıkla ve bir saniye basılı tut.")
+ hata="Altimetre yedek modda kaldı. Aynı kola SOL tıklayıp bir saniye basılı tutunuz.")
 
 adim("pod",
- "HEDEFLEME PODU (SADECE BİLGİ)\n\nUçakta hedefleme podu olsaydı, inişten önce ekranlardan birinde podun sayfasını (TGP) açıp STBY seçerdin. Böylece kamera kapanır, pistten sıçrayan taşlardan korunurdu.\n\nBu derste pod yok, yapacak bir şey yok." + BOS,
- "Kısa bir bilgi. Uçakta hedefleme podu olsaydı, inişten önce kamerasını kapatırdın. Bu derste pod yok, devam et.",
- bosluk=True)
+ "BİLGİ: HEDEFLEME KAMERASI\n\nGövde altında hedefleme kamerası (pod) taşıyan uçaklarda kamera, inişten önce bekleme moduna alınır. Böylece merceği pistten sıçrayan taşlardan korunur.\n\nBugünkü uçağınızda bu kamera bulunmuyor. İşlem gerekmiyor." + BOS,
+ "Bilgi notu. Hedefleme kamerası taşıyan uçaklarda, kamera inişten önce kapatılır. Uçağınızda bu kamera bulunmuyor. Devam ediniz.",
+ bosluk=True, dal=[(AL_AGIR, "bes_geri"), (FR_AGIR, "bes_geri")], hedef="on_giris")
 
-# ---------------------------------------------------------------- 2. UCMADAN ONCE YERLERI OGREN (hala duraklatilmis)
+adim("bes_geri",
+ "MOTOR BESLEME: NORM KONUMUNA DÖNÜŞ\n\nYERİ: Sol konsol, gaz kolunun arkasındaki ENGINE FEED (motor besleme) düğmesi.\n\nİŞLEM: Düğmeyi NORM konumuna geri alınız. Ardından sağdaki yakıt göstergesine bakıp iğnelerin yaklaştığını kontrol ediniz.\n\nNEDEN: Düğme tek tarafta unutulursa o taraftaki depo boşalır ve motor durabilir. İğneler tam eşitlenmediyse de NORM'a alınız; kalan fark bu dersi engellemez." + YAP,
+ "Motor besleme düğmesini normal konuma geri alınız. Bu düğme tek tarafta unutulursa motor durabilir. Ardından boşluk çubuğuna basınız.",
+ ["PTR-FUELCP-TMB-ENGFEED-556", YAKIT], bosluk=True, arg=[(556, 0.05, 0.15)],
+ hata="ENGINE FEED düğmesi NORM konumunda değil. Sıra şöyledir: OFF, NORM, AFT, FWD. Fare tekerleğiyle NORM'a getiriniz.")
+
+# ---------------------------------------------------------------- 2. YAKLASMA BRIFINGI (hala duraklatilmis)
 adim("on_giris",
- "UÇMADAN ÖNCE: 5 ŞEYİN YERİNİ ÖĞREN\n\nBirazdan uçak hareket edecek ve okumaya vaktin az olacak. O yüzden uçarken lazım olacak yerleri şimdi, uçak dururken tek tek göstereceğim." + BOS,
- "Birazdan uçak hareket edecek. Uçarken lazım olacak beş yeri şimdi, uçak dururken göstereceğim.",
+ "YAKLAŞMA BRİFİNGİ\n\nKontroller tamamlandı. Uçuş sırasında metin okumaya vaktiniz az olacaktır. Bu nedenle yaklaşmada kullanacağınız beş noktayı uçak sabitken gösteriyorum." + BOS,
+ "Kontroller tamamlandı. Şimdi yaklaşma brifingi. Uçuş sırasında kullanacağınız beş noktayı, uçak sabitken sırayla göstereceğim.",
  bosluk=True)
 
 adim("on_kol",
- "1/5: İNİŞ TAKIMI KOLU\n\nNEREDE: Sol dizinin üstündeki panelin sağında, ucu tekerlek biçimli büyük kol.\n\nUÇARKEN: Kola tıkla ya da [G] tuşuna bas (joystick 9. düğme). ŞİMDİ İNDİRME, sadece yerini öğren." + BOS,
- "Bir. İniş takımı kolu. Sol dizinin üstünde, ucu tekerlek biçimli kol. Uçarken ge tuşuyla ya da joystickteki dokuzuncu düğmeyle indireceksin. Şimdi indirme.",
+ "YAKLAŞMA BRİFİNGİ 1/5: İNİŞ TAKIMI KOLU\n\nYERİ: Sol dizinizin üzerindeki panelin sağında, ucu tekerlek biçimli büyük kol.\n\nKULLANIMI: [G] tuşu, joystick 9. düğme veya kola tıklama.\n\nDİKKAT: Şu anda indirmeyiniz. Yalnızca yerini belirleyiniz." + BOS,
+ "Bir. İniş takımı kolu. Sol dizinizin üzerinde, ucu tekerlek biçimli kol. Komutu verdiğimde indireceksiniz. Şu anda dokunmayınız.",
  ["PTR-LGCP-ARM-LG-362"], bosluk=True)
 
 adim("on_teker",
- "2/5: TEKERLEK IŞIKLARI\n\nNEREDE: İniş takımı kolunun sol üstünde, uçak çiziminin içindeki üç küçük ışık.\n\nUÇARKEN: Üçü de YEŞİL yanınca tekerlekler inmiş ve kilitlenmiş demektir." + BOS,
- "İki. Kolun sol üstünde üç küçük ışık var. Üçü de yeşil yanınca tekerlekler inmiş ve kilitlenmiş demektir.",
+ "YAKLAŞMA BRİFİNGİ 2/5: İNİŞ TAKIMI IŞIKLARI\n\nYERİ: İniş takımı kolunun sol üstünde, uçak çiziminin içindeki üç küçük ışık. Biri burun, ikisi ana tekerlekler içindir.\n\nANLAMI: Üç YEŞİL ışık, tekerleklerin indiğini ve kilitlendiğini bildirir. Üç yeşil görülmeden inilmez." + BOS,
+ "İki. İniş takımı ışıkları. Kolun sol üstünde üç küçük ışık bulunur. Üç yeşil ışık, tekerleklerin indiğini ve kilitlendiğini bildirir. Üç yeşil görmeden iniş yapılmaz.",
  [TEKER], bosluk=True)
 
 adim("on_fren",
- "3/5: HIZ FRENİ\n\nTUŞ: Açmak için [LShift + B] BASILI TUT (joystick 7). Kapatmak için [LCtrl + B] (joystick 8).\n\nGÖSTERGESİ: Sol panelin sol alt köşesindeki küçük pencere (kutuyla işaretli). Kapalıyken CLOSED yazar, açıkken noktalar görünür." + BOS,
- "Üç. Hız freni. Açmak için joystickteki yedinci düğmeyi basılı tutacaksın. Kapatmak için sekizinci düğme. Durumunu sol paneldeki küçük pencerede görürsün.",
+ "YAKLAŞMA BRİFİNGİ 3/5: HIZ FRENİ\n\nGÖREVİ: Kuyruktaki kapakları açarak uçağı havada yavaşlatır.\n\nKULLANIMI:\n- Açma: joystick 7. düğme veya [LShift + B], BASILI tutulur.\n- Kapama: joystick 8. düğme veya [LCtrl + B].\n\nGÖSTERGESİ: Sol panelin sol alt köşesindeki küçük pencere. Kapalıyken CLOSED yazar, açıkken noktalar görünür." + BOS,
+ "Üç. Hız freni. Kuyruktaki kapakları açarak uçağı yavaşlatır. Açmak için yedinci düğmeyi basılı tutunuz. Kapatmak için sekizinci düğmeyi kullanınız.",
  [HIZFREN], bosluk=True)
 
 adim("on_aoa",
- "4/5: HÜCUM AÇISI (AoA) IŞIKLARI\n\nNEREDE: HUD'un hemen solundaki dikey üç ışık.\n- Üstteki kırmızı: çok yavaşsın.\n- Ortadaki yeşil halka: hız doğru.\n- Alttaki sarı: hızlısın.\n\nHEDEF: Yaklaşmada yaklaşık 11 derece. F-16'da 11 derecede alttaki sarı da yanabilir, bu normaldir." + BOS,
- "Dört. Öndeki göstergenin hemen solunda dikey üç ışık var. Üstteki kırmızı yanarsa yavaşsın. Ortadaki yeşil yanarsa hızın doğru. Alttaki sarı yanarsa hızlısın.",
+ "YAKLAŞMA BRİFİNGİ 4/5: HÜCUM AÇISI IŞIKLARI\n\nTANIM: Hücum açısı, kanadın havayı karşılama açısıdır. Uçak yavaşladıkça artar. İnişte hedef 11 derecedir.\n\nYERİ: Ön cam göstergesinin hemen solundaki dikey üç ışık.\n- ÜST, kırmızı: hız düşük, açı fazla.\n- ORTA, yeşil halka: hız uygun.\n- ALT, sarı: hız yüksek, açı az.\n\nNot: 11 derece civarında yeşil ile sarı arasında geçiş görülmesi normaldir." + BOS,
+ "Dört. Hücum açısı ışıkları. Ön cam göstergesinin hemen solunda, dikey üç ışık bulunur. Üstteki kırmızı, hızınızın düşük olduğunu bildirir. Ortadaki yeşil, hızın uygun olduğunu gösterir. Alttaki sarı, hızınızın yüksek olduğunu bildirir.",
  [("PTR-AOA-LVL-794", 0.07)], bosluk=True)
 
 adim("on_fpm",
- "5/5: HUD'DA NEREYE BAKACAKSIN\n\nNEREDE: Karşındaki HUD.\n- Küçük daire ve kanatçıkları: uçuş yolu işareti (FPM). Uçağın gerçekte GİTTİĞİ yeri gösterir.\n- Tekerlekler inince kesik bir -2.5 derece çizgisi eklenir.\n\nHEDEF: Daireyi ve -2.5 çizgisini birlikte pistin başına koyarsan süzülüş açın doğrudur." + BOS,
- "Beş. Öndeki göstergede kanatlı küçük bir daire var. Uçağın gerçekte gittiği yeri gösterir. Bu daireyi ve eksi iki buçuk derece çizgisini birlikte pistin başına koyacaksın.",
+ "YAKLAŞMA BRİFİNGİ 5/5: UÇUŞ YOLU İŞARETİ\n\nYERİ: Karşınızdaki ön cam göstergesi.\n- Kanatlı küçük daire, uçuş yolu işaretidir. Burnun baktığı yeri değil, uçağın gerçekte GİTTİĞİ yeri gösterir.\n- Tekerlekler indiğinde kesik bir -2.5 derece çizgisi belirir. Bu, ideal alçalma açısıdır.\n\nHEDEF: Daireyi ve -2.5 derece çizgisini birlikte pistin başına yerleştireceksiniz." + BOS,
+ "Beş. Uçuş yolu işareti. Karşınızdaki göstergede bulunan kanatlı küçük daire, uçağın gerçekte gittiği yeri gösterir. Alçalırken bu daireyi pistin başına yerleştireceksiniz.",
  [HUD], bosluk=True)
 
 adim("ucus_hazir",
- "UÇUŞA HAZIR MISIN?\n\nSırayla şunlar olacak:\n1. Gazı azalt.\n2. İniş takımını indir.\n3. Hız frenini aç.\n4. 11 dereceye yavaşla.\n5. Kapılardan geçerek piste in.\n\nHer birini sırası gelince söyleyeceğim. Elini joysticke ve gaza koy.\n\n[BOŞLUK ÇUBUĞU]'na basınca uçak HAREKET EDER.",
- "Uçuşa hazır mısın? Elini joysticke ve gaza koy. Boşluk çubuğuna basınca uçak hareket edecek. Öndeki kapılardan geçerek uç.",
+ "YAKLAŞMAYA HAZIRLIK\n\nUygulama sırası:\n1. Gazı azaltınız.\n2. İniş takımını indiriniz.\n3. Hız frenini açınız.\n4. 11 derece hücum açısına yavaşlayınız.\n5. Kapıları izleyerek piste ininiz.\n\nHer komut sırası geldiğinde verilecektir. Sağ elinizi joysticke, sol elinizi gaza alınız.\n\nDİKKAT: [BOŞLUK ÇUBUĞU]'na bastığınızda uçak HAREKETE GEÇER.",
+ "Kartal Bir, yaklaşmaya hazırlanınız. Sağ elinizi levyeye, sol elinizi gaza alınız. Boşluk çubuğuna bastığınızda uçak harekete geçecektir. Önünüzdeki kapıları izleyiniz.",
  bosluk=True, once=[a_gates(U, 1)])
 
 # ---------------------------------------------------------------- 3. YAKLASMA (ucak hareketli, kisa komutlar)
 adim("takim",
- "GAZI AZALT VE TEKERLEKLERİ İNDİR\n\n1. Gazı azalt. HUD'un solundaki hız 300'ün altında olsun.\n2. İniş takımını indir: [G] ya da joystick 9.\n3. Üç yeşil ışığı bekle.\n\nKapılardan geçmeye devam et.",
- "Gazı azalt. Hızın üç yüzün altındaysa iniş takımını indir. Üç yeşil ışığı bekle.",
+ "İNİŞ TAKIMI: AŞAĞI\n\n1. Gazı azaltınız. Hız (ön cam göstergesinin solu) 300'ün altında olmalıdır.\n2. İniş takımını indiriniz: [G] veya joystick 9.\n3. Üç yeşil ışığı teyit ediniz.\n\nKapıları izlemeye devam ediniz.",
+ "Kartal Bir, gazı azaltınız. Hız üç yüzün altında iken iniş takımını indiriniz. Üç yeşili teyit ediniz.",
  ["PTR-LGCP-ARM-LG-362", TEKER], arg=[(350, 0.2, 1), (351, 0.2, 1), (352, 0.2, 1)], enaz=3, once=[a_cmd(816)],
- hata="Üç yeşil ışık henüz yanmadı. İniş takımı kolunu indir: [G] ya da joystick 9. Hız 300'ün altında olmalı.")
+ hata="Üç yeşil ışık henüz görülmedi. İniş takımını indiriniz: [G] veya joystick 9. Hız 300'ün altında olmalıdır.")
 
 adim("fren_ac",
- "TEKERLEKLER İNDİ. HIZ FRENİNİ AÇ\n\n[LShift + B] tuşunu ya da joystick 7'yi yaklaşık 3 saniye BASILI TUT.\n\nHız çok düşerse gazı biraz artır. Kendiliğinden geçmezse [BOŞLUK ÇUBUĞU]'na bas.",
- "Tekerlekler indi, aferin. Şimdi hız frenini aç. Joystickteki yedinci düğmeyi üç saniye basılı tut.",
+ "ÜÇ YEŞİL TEYİT EDİLDİ. HIZ FRENİ: AÇIK\n\nJoystick 7. düğmeyi veya [LShift + B] tuşlarını yaklaşık 3 saniye BASILI tutunuz.\n\nHız fazla düşerse gazı bir miktar artırınız. Ders ilerlemezse [BOŞLUK ÇUBUĞU]'na basınız.",
+ "Üç yeşil teyit edildi. Hız frenini açınız. Yedinci düğmeyi üç saniye basılı tutunuz.",
  [HIZFREN], mandal=[c_uarg(U, 182, 0.2, 1)], enaz=2,
- hata="Hız freni açılmadı. [LShift + B] tuşunu ya da joystick 7'yi BASILI TUT. Açıksa [BOŞLUK ÇUBUĞU] ile geç.")
+ hata="Hız freni açılmadı. Joystick 7. düğmeyi veya [LShift + B] tuşlarını BASILI tutunuz. Açıksa [BOŞLUK ÇUBUĞU] ile devam ediniz.")
 
 adim("aoa",
- "11 DERECEYE YAVAŞLA\n\nGazı azalt, burnu yavaşça kaldır. HUD'un solundaki ışıklarda YEŞİL halka yansın.\n\nJoystick'i sürekli çekmek yorarsa trim yap: joystick 5 basılıyken 12 burnu yukarı ayarlar. 2-3 kez kısa bas.",
- "Şimdi yavaşla. Gazı azalt, burnu yavaşça kaldır. Soldaki ışıklarda yeşil halka yansın. Kapılardan geçmeye devam et.",
+ "HÜCUM AÇISI: 11 DERECE\n\nGazı azaltınız, burnu yavaşça kaldırınız. Soldaki ışıklarda YEŞİL halkayı elde ediniz.\n\nJoysticki sürekli çekmek gerekiyorsa trim (ince ayar) yapınız: joystick 5 basılıyken 12. düğmeye 2-3 kez kısa basınız.",
+ "Yaklaşma hızına yavaşlayınız. Gazı azaltınız, burnu yavaşça kaldırınız. Soldaki ışıklarda yeşil halkayı elde ediniz.",
  [("PTR-AOA-LVL-794", 0.07)],
  kosul=[[c_on(3001), c_tsf(3001, 3), c_arg(15, 0.28, 0.41)], [c_zone(U, 166)]], enaz=5)
 
 adim("tut",
- "GÜZEL. BÖYLE TUT\n\n- Yükseklik azalıyorsa: gazı biraz ARTIR.\n- Yükseklik fazlaysa: gazı biraz AZALT.\n- Burnu küçük hareketlerle yönet, yeşil halkayı koru.\n\nKapılardan geçmeye devam et.",
- "Güzel, böyle tut. Yüksekliği gazla, burnu küçük hareketlerle ayarla.",
+ "HÜCUM AÇISI UYGUN. MUHAFAZA EDİNİZ\n\n- Alçalma fazlaysa: gazı bir miktar ARTIRINIZ.\n- Alçalma azsa: gazı bir miktar AZALTINIZ.\n- Burnu küçük hareketlerle kontrol ediniz.\n\nKapıları izlemeye devam ediniz.",
+ "Yaklaşma uygun. Bu durumu muhafaza ediniz. Alçalmayı gazla, burnu küçük hareketlerle kontrol ediniz.",
  [HUD], kosul=[[c_zone(U, 166)]], enaz=8)
 
 adim("suzulus",
- "PİSTE NİŞAN AL\n\nHUD'daki kanatlı daireyi ve -2.5 derece çizgisini birlikte PİSTİN BAŞINA koy.\n\n- Daire pistin gerisinde kalıyorsa: gazı biraz artır.\n- Pist başının ilerisine kaçıyorsa: gazı biraz azalt.\n\nOlmazsa sorun değil: [ESC] ile çıkıp tekrar deneyebilirsin.",
- "Piste nişan al. Kanatlı daireyi ve eksi iki buçuk derece çizgisini pistin başına koy. Küçük düzeltmeler yap.",
+ "KARTAL 1, İNİŞ SERBEST\n\nKanatlı daireyi ve -2.5 derece çizgisini PİSTİN BAŞINA yerleştiriniz.\n\n- Daire pist başının gerisinde kalıyorsa gazı bir miktar artırınız.\n- Daire pist başının ilerisine kaçıyorsa gazı bir miktar azaltınız.",
+ "Kartal Bir, iniş serbest. Kanatlı daireyi pistin başına yerleştiriniz. Düzeltmeleri küçük yapınız.",
  [], kosul=[[c_zone(U, 167), c_low(U, 75)]], enaz=5)
 
 adim("flare",
- "PİSTİN ÜSTÜNDESİN: YUMUŞAK İN\n\n1. Daireyi pistin biraz ilerisine kaydır.\n2. Joystick'i YAVAŞÇA geri çek, alçalmayı yumuşat. Düz uçuşa geçme.\n3. Gazı tamamen kıs.",
- "Joysticki yavaşça geri çek. Gazı tamamen kıs. Yumuşak in.",
+ "PİST ÜZERİNDESİNİZ. PALYE\n\n1. Daireyi pistin biraz ilerisine kaydırınız.\n2. Joysticki YAVAŞÇA geri çekerek alçalmayı yumuşatınız (palye). Düz uçuşa geçmeyiniz.\n3. Gazı tamamen kısınız.",
+ "Palye. Levyeyi yavaşça geri çekiniz. Gazı tamamen kısınız.",
  [], kosul=[[c_slow(U, 72), c_low(U, 4)]], enaz=2)
 
 adim("burun_havada",
- "TEKER KOYDUN. BURNU HAVADA TUT\n\nJoystick'i hafif geride tut, burun havada kalsın. Bu, uçağı havayla frenler. Burnu 13 dereceden fazla kaldırma, kuyruk yere değer.\n\nHız 100'e düşene kadar bekle. Henüz fren yapma.",
- "Teker koydun. Burnu hafifçe havada tut. Hız yüze düşene kadar bekle.",
+ "TEKER TEMASI. BURNU HAVADA TUTUNUZ\n\nJoysticki hafif geride tutunuz. Havada kalan burun uçağı frenler. 13 dereceyi aşmayınız; kuyruk piste değebilir.\n\nHız 100'ün altına inene kadar tekerlek freni kullanmayınız.",
+ "Teker teması. Burnu havada tutunuz. Hız yüze inene kadar bekleyiniz.",
  [], kosul=[[c_slow(U, 51.5), c_low(U, 4)]], enaz=1)
 
 adim("fren",
- "BURNU İNDİR VE FREN YAP\n\n1. Burnu yavaşça piste indir.\n2. Hız frenini tam aç: joystick 7 ya da [LShift + B] basılı.\n3. Joystick'i tamamen geri çek.\n4. Tekerlek freni: [W] basılı tut.\n\nPistin ortasında kalmak için dümeni kullan (joystick'i sağa sola çevir).",
- "Burnu yavaşça indir. Hız frenini tam aç. Joysticki geri çek ve çift ve tuşuyla fren yap. Pistin ortasında kal.",
+ "BURUN AŞAĞI. FREN\n\n1. Burnu yavaşça piste indiriniz.\n2. Hız frenini tam açınız: joystick 7 veya [LShift + B], basılı.\n3. Joysticki tamamen geri çekiniz.\n4. Tekerlek freni: [W], basılı.\n\nPist ortasını dümenle koruyunuz (joysticki sağa sola çeviriniz).",
+ "Burnu yavaşça indiriniz. Hız frenini tam açınız. Levyeyi geri çekiniz ve tekerlek frenini uygulayınız. Pist ortasını koruyunuz.",
  [], kosul=[[c_slow(U, 15.4), c_low(U, 4)]], enaz=1)
 
 adim("pist_cik",
- "TEBRİKLER, İNDİN! PİSTTEN ÇIK\n\n1. Burun tekerleği yönlendirmesini aç: [S] ya da joystick 3.\n2. Yavaşça ilerle, ilk SOL taksi yoluna dön. Dönüşte hız 10 civarı olsun.\n3. Pistten tamamen çıkınca [W] ile DUR.\n\nDurduktan sonra [BOŞLUK ÇUBUĞU]'na bas. Durup durmadığını kontrol edeceğim.",
- "Tebrikler, indin. Şimdi burun tekerleği yönlendirmesini aç. Joystickte üçüncü düğme. İlk sol taksi yoluna dön ve pistten çıkınca dur. Durunca boşluk çubuğuna bas.",
+ "İNİŞ TAMAMLANDI. PİSTİ BOŞALTINIZ\n\n1. Burun tekerleği yönlendirmesini açınız: joystick 3 veya [S].\n2. İlk SOL taksi yoluna dönünüz. Dönüş hızı yaklaşık 10 knot olmalıdır.\n3. Pisti tamamen terk edince [W] ile DURUNUZ.\n\nDurduğunuzda [BOŞLUK ÇUBUĞU]'na basınız. Uçağın durduğu kontrol edilecektir.",
+ "Kartal Bir, başarılı bir iniş. Burun tekerleği yönlendirmesini açınız, üçüncü düğme. İlk sol taksi yolundan pisti boşaltınız ve durunuz. Durduğunuzda boşluk çubuğuna basınız.",
  [], bosluk=True, kosul=[[c_slow(U, 1)]], enaz=3,
- hata="Uçak hâlâ hareket ediyor. Gazı tamamen kıs ve [W] tuşunu basılı tut.")
+ hata="Uçak hareket hâlinde. Gazı tamamen kısınız ve [W] tuşunu basılı tutunuz.")
 
-# ---------------------------------------------------------------- 4. INIS SONRASI
+# ---------------------------------------------------------------- 4. INIS SONRASI KONTROLLER
 adim("park_fren1",
- "PARK FRENİNİ ÇEK\n\nNEREDE: Sol dizinin üstündeki panel. İniş takımı kolunun solunda, PARKING BRAKE yazan anahtar.\n\nYAP: Gaz tamamen kısıkken anahtara SAĞ tıkla; YUKARI, PARKING BRAKE konumuna gelsin. Artık [W] tuşunu bırakabilirsin." + OTO,
- "Sol dizinin üstündeki panelde, iniş takımı kolunun solunda park freni anahtarı var. Gaz tamamen kısıkken sağ tıkla, yukarı gelsin.",
+ "PARK FRENİ: ÇEKİLİ\n\nYERİ: Sol dizinizin üzerindeki panel. İniş takımı kolunun solunda, PARKING BRAKE (park freni) yazan anahtar.\n\nİŞLEM: Gaz tamamen kısıkken anahtara SAĞ tıklayınız; YUKARI konuma gelmelidir. Ardından [W] tuşunu bırakabilirsiniz." + OTO,
+ "Park freni. Sol dizinizin üzerindeki panelde, iniş takımı kolunun solundaki anahtarı yukarı alınız. Gaz tamamen kısık olmalıdır.",
  ["PTR-LGCP-TMB-PRKNG-357"], arg=[(357, 0.7, 1)], enaz=3,
- hata="Park freni çekili değil. Gazı tamamen kıs, sonra PARKING BRAKE anahtarına SAĞ tıkla.")
+ hata="Park freni çekili değil. Gazı tamamen kısınız, ardından PARKING BRAKE anahtarına SAĞ tıklayınız.")
 
 adim("fren_kapat",
- "HIZ FRENİNİ KAPAT\n\nTUŞ: [LCtrl + B] ya da joystick 8.\n\nKONTROL: Sol paneldeki küçük pencerede CLOSED yazmalı. Kendiliğinden geçmezse [BOŞLUK ÇUBUĞU]'na bas.",
- "Hız frenini kapat. Joystickte sekizinci düğme. Küçük pencerede kapalı yazısını göreceksin.",
+ "HIZ FRENİ: KAPALI\n\nİŞLEM: Joystick 8. düğme veya [LCtrl + B].\n\nTEYİT: Sol paneldeki küçük pencerede CLOSED (kapalı) yazmalıdır. Ders ilerlemezse [BOŞLUK ÇUBUĞU]'na basınız.",
+ "Hız frenini kapatınız. Sekizinci düğme. Küçük pencerede kapalı yazısını teyit ediniz.",
  [HIZFREN], mandal=[c_uarg(U, 182, -1, 0.05)], enaz=3,
- hata="Hız freni hâlâ açık. [LCtrl + B] ya da joystick 8. CLOSED yazıyorsa [BOŞLUK ÇUBUĞU] ile geç.")
+ hata="Hız freni açık görünüyor. Joystick 8. düğme veya [LCtrl + B]. Pencerede CLOSED yazıyorsa [BOŞLUK ÇUBUĞU] ile devam ediniz.")
 
 adim("probe",
- "PROBE HEAT KAPALI MI?\n\nNEREDE: Sol konsolun EN ARKASI. Sola ve iyice geriye bak: TEST panelindeki PROBE HEAT anahtarı.\n\nYAP: Anahtar ORTADA, OFF konumunda olmalı. Yerde açık kalırsa hava akışı olmadığı için sensörler aşırı ısınır." + YAP,
- "Şimdi sola ve iyice geriye bak. Sol konsolun en arkasında sensör ısıtma anahtarı var. Ortada, yani kapalı olmalı. Boşluk çubuğuna bas.",
+ "SENSÖR ISITICISI: KAPALI\n\nYERİ: Sol konsolun EN ARKASI. Sola ve iyice geriye bakınız. TEST panelindeki PROBE HEAT (sensör ısıtıcısı) anahtarı.\n\nİŞLEM: Anahtarın ORTADA, OFF konumunda olduğunu teyit ediniz.\n\nNEDEN: Isıtıcı, hız sensörlerinin buzlanmasını önler. Yerde hava akımı olmadığından açık kalırsa sensörler aşırı ısınır." + YAP,
+ "Sensör ısıtıcısı. Sola ve iyice geriye bakınız. Sol konsolun en arkasındaki anahtarın ortada, yani kapalı olduğunu teyit ediniz.",
  ["PTR-TESTCP-TMB-PROBE-578"], bosluk=True, arg=[(578, *OFF)],
- hata="PROBE HEAT ortada (OFF) değil. Anahtar yukarıdaysa üstüne gel ve sol tıkla.", once=[a_group(6148), a_group(6296)])
+ hata="Sensör ısıtıcısı kapalı değil. Anahtar yukarıdaysa sol, aşağıdaysa sağ tıklayınız.", once=[a_group(6148), a_group(6296)])
 
 adim("koltuk",
- "FIRLATMA KOLTUĞUNU EMNİYETE AL\n\nNEREDE: Koltuğun sol ön tarafında, sol bacağının yanındaki emniyet kolu.\n\nYAP: Kola tıkla, YUKARI kalksın. Artık koltuk yanlışlıkla ateşlenmez." + YAP,
- "Koltuğun sol ön tarafında, bacağının yanında emniyet kolu var. Tıkla, yukarı kalksın. Sonra boşluk çubuğuna bas.",
+ "FIRLATMA KOLTUĞU: EMNİYETTE\n\nYERİ: Koltuğun sol ön tarafı, sol bacağınızın yanındaki emniyet kolu.\n\nİŞLEM: Kola tıklayınız; YUKARI konuma kalkmalıdır.\n\nNEDEN: Kol yukarıdayken koltuk ateşlenmez. Yerde yanlışlıkla fırlatma böyle önlenir." + YAP,
+ "Fırlatma koltuğu. Koltuğun sol ön tarafındaki emniyet kolunu yukarı kaldırınız. Koltuk artık ateşlenmez. Ardından boşluk çubuğuna basınız.",
  ["PTR-SEAT-ARM-LOCK-785"], bosluk=True, arg=[(785, *OFF)],
- hata="Koltuk hâlâ ateşlemeye hazır. Emniyet kolunun üstüne gel ve sol tıkla; kol YUKARI kalkmalı.")
+ hata="Fırlatma koltuğu emniyette değil. Emniyet koluna sol tıklayınız; kol YUKARI kalkmalıdır.")
 
 adim("master2",
- "MASTER ARM'I TEKRAR KONTROL ET\n\nNEREDE: Sol ekranın solundaki dar panel, MASTER ARM anahtarı.\n\nYAP: Ortada, OFF olmalı. Yer personeli uçağa yaklaşmadan önce her zaman yeniden bakılır." + YAP,
- "Sol ekranın solundaki master arm anahtarına tekrar bak. Ortada, yani kapalı olmalı.",
+ "SİLAH ANA EMNİYETİ: KAPALI, İKİNCİ TEYİT\n\nYERİ: Sol ekranın solundaki dar panel, MASTER ARM anahtarı.\n\nİŞLEM: ORTA konumda (OFF, silahlar kilitli) olduğunu yeniden teyit ediniz.\n\nNEDEN: Yer personeli, silahlar kilitli değilken uçağa yaklaşmaz." + YAP,
+ "Silah ana emniyeti, ikinci teyit. Anahtarın orta konumda, silahların kilitli olduğunu teyit ediniz.",
  ["PTR-CLCP-TMB-MASTER-105"], bosluk=True, arg=[(105, *OFF)],
- hata="MASTER ARM ortada (OFF) değil. Yukarıdaysa sol tıkla, aşağıdaysa sağ tıkla.")
+ hata="Silah ana emniyeti orta konumda değil. Anahtar yukarıdaysa sol, aşağıdaysa sağ tıklayınız.")
 
 adim("laser2",
- "LASER ARM'I TEKRAR KONTROL ET\n\nNEREDE: MASTER ARM'ın biraz üstündeki LASER ARM anahtarı.\n\nYAP: Aşağıda, OFF olmalı." + YAP,
- "Onun üstündeki lazer anahtarı da aşağıda, yani kapalı olmalı.",
+ "LAZER EMNİYETİ: KAPALI, İKİNCİ TEYİT\n\nYERİ: Silah ana emniyetinin biraz üstündeki LASER ARM anahtarı.\n\nİŞLEM: AŞAĞIDA (OFF, kapalı) olduğunu yeniden teyit ediniz." + YAP,
+ "Lazer emniyeti, ikinci teyit. Anahtarın aşağıda, kapalı olduğunu teyit ediniz.",
  ["PTR-CLCP-TMB-LASER-103"], bosluk=True, arg=[(103, *OFF)],
- hata="LASER ARM kapalı değil. Üstüne gel ve sol tıkla.")
+ hata="Lazer emniyeti kapalı değil. Anahtarın üzerine gelip sol tıklayınız.")
 
 adim("isik_taksi",
- "İNİŞ IŞIĞINI TAKSİ IŞIĞINA ÇEVİR\n\nNEREDE: Sol dizinin üstündeki panel, LIGHTS anahtarı.\n\nYAP: Anahtarı en AŞAĞI, TAXI konumuna al. İki kez sol tıkla. İniş ışığı çok güçlüdür, yerdekilerin gözünü alır." + YAP,
- "Sol dizinin üstündeki ışık anahtarını en aşağı, taksi konumuna al. İki kez sol tıkla.",
+ "IŞIKLAR: TAKSİ\n\nYERİ: Sol dizinizin üzerindeki panel, LIGHTS (ışıklar) anahtarı.\n\nİŞLEM: Anahtarı en AŞAĞI, TAXI (yer hareketi) konumuna alınız. İki kez sol tıklamanız gerekir.\n\nNEDEN: İniş ışığı çok güçlüdür ve yer personelinin gözünü alır." + YAP,
+ "Işık anahtarını en aşağı, taksi konumuna alınız. İki kez sol tıklayınız.",
  ["PTR-LGCP-TMB-LIGHTS-360"], bosluk=True, arg=[(360, -1, -0.7)],
- hata="LIGHTS anahtarı TAXI'de değil. Anahtar en AŞAĞIDA olmalı: üstüne gel ve sol tıkla.")
+ hata="Işık anahtarı TAXI konumunda değil. Anahtar en AŞAĞIDA olmalıdır; üzerine gelip sol tıklayınız.")
 
 adim("parka_git",
- "PARK YERİNE GİT\n\n1. Gazı biraz artır; park freni kendiliğinden bırakır. Bırakmazsa anahtara sol tıkla.\n2. Boş bir park yerine yavaşça ilerle: düzde en fazla 30, dönüşte 10 knot.\n3. Park yerinde gazı kıs ve [W] ile dur.\n\nDurunca [BOŞLUK ÇUBUĞU]'na bas.",
- "Şimdi park yerine git. Gazı biraz artır, park freni kendiliğinden bırakır. Yavaş git. Park yerinde dur ve boşluk çubuğuna bas.",
+ "PARK YERİNE TAKSİ\n\n1. Gazı bir miktar artırınız. Park freni kendiliğinden bırakır; bırakmazsa anahtara sol tıklayınız.\n2. Boş bir park yerine ilerleyiniz. Azami hız: düzde 30, dönüşte 10 knot.\n3. Park yerinde gazı kısınız ve [W] ile durunuz.\n\nDurduğunuzda [BOŞLUK ÇUBUĞU]'na basınız.",
+ "Park yerine taksi yapınız. Gazı bir miktar artırdığınızda park freni kendiliğinden bırakır. Azami hız düzde otuz, dönüşte on knot. Durduğunuzda boşluk çubuğuna basınız.",
  ["PTR-LGCP-TMB-PRKNG-357"], bosluk=True, kosul=[[c_slow(U, 1)]], enaz=3,
- hata="Uçak hâlâ hareket ediyor. Gazı tamamen kıs ve [W] tuşunu basılı tut.")
+ hata="Uçak hareket hâlinde. Gazı tamamen kısınız ve [W] tuşunu basılı tutunuz.")
 
 adim("park_fren2",
- "PARK FRENİNİ YİNE ÇEK\n\nNEREDE: Sol dizinin üstündeki panel, PARKING BRAKE anahtarı.\n\nYAP: Gaz tamamen kısıkken SAĞ tıkla, YUKARI gelsin." + OTO,
- "Park frenini yine çek. Gaz tamamen kısıkken anahtara sağ tıkla.",
+ "PARK FRENİ: ÇEKİLİ\n\nYERİ: Sol dizinizin üzerindeki panel, PARKING BRAKE (park freni) anahtarı.\n\nİŞLEM: Gaz tamamen kısıkken SAĞ tıklayınız; YUKARI konuma gelmelidir." + OTO,
+ "Park frenini çekiniz. Gaz tamamen kısık olmalıdır.",
  ["PTR-LGCP-TMB-PRKNG-357"], arg=[(357, 0.7, 1)], enaz=2,
- hata="Park freni çekili değil. Gazı tamamen kıs, sonra PARKING BRAKE anahtarına SAĞ tıkla.")
+ hata="Park freni çekili değil. Gazı tamamen kısınız, ardından PARKING BRAKE anahtarına SAĞ tıklayınız.")
 
 adim("isik_kapat",
- "IŞIĞI KAPAT\n\nNEREDE: Aynı paneldeki LIGHTS anahtarı.\n\nYAP: Anahtarı ORTAYA, OFF konumuna al. Bir kez sağ tıkla." + YAP,
- "Aynı paneldeki ışık anahtarını ortaya, kapalı konuma al.",
+ "IŞIKLAR: KAPALI\n\nYERİ: Aynı paneldeki LIGHTS (ışıklar) anahtarı.\n\nİŞLEM: Anahtarı ORTAYA, OFF (kapalı) konumuna alınız. Bir kez sağ tıklayınız." + YAP,
+ "Işık anahtarını orta konuma alarak kapatınız.",
  ["PTR-LGCP-TMB-LIGHTS-360"], bosluk=True, arg=[(360, *OFF)],
- hata="LIGHTS anahtarı ortada (OFF) değil. Aşağıdaysa sağ tıkla, yukarıdaysa sol tıkla.")
+ hata="Işık anahtarı orta konumda değil. Aşağıdaysa sağ, yukarıdaysa sol tıklayınız.")
 
-# ---------------------------------------------------------------- 5. SISTEMLERI KAPAT
+# ---------------------------------------------------------------- 5. SISTEMLERI KAPATMA
 adim("ins",
- "SİSTEMLERİ KAPAT 1/6: INS\n\nNEREDE: Sağ konsol. Sağa ve aşağıya bak: AVIONICS POWER panelindeki INS yazan döner düğme.\n\nYAP: Düğmeyi en SOLA, OFF konumuna çevir (fare tekerleği ya da sol tık). Motoru kapatmadan en az 10 saniye önce yapılır." + OTO,
- "Şimdi sistemleri kapatacağız. Sağa ve aşağıya bak. Sağ konsoldaki döner düğmeyi en sola, kapalı konuma çevir.",
+ "SİSTEM KAPATMA 1/6: SEYRÜSEFER SİSTEMİ\n\nYERİ: Sağ konsol. Sağa ve aşağıya bakınız. AVIONICS POWER (elektronik sistemler) panelinde INS yazan döner düğme.\n\nİŞLEM: Düğmeyi en SOLA, OFF (kapalı) konumuna getiriniz. Fare tekerleğini kullanınız.\n\nNEDEN: INS, uçağın konumunu hesaplayan hassas sistemdir. Motor durmadan en az 10 saniye önce kapatılır." + OTO,
+ "Sistemleri kapatıyoruz. Sağa ve aşağıya bakınız. Seyrüsefer sistemi düğmesini en sola, kapalı konuma getiriniz.",
  ["PTR-AVIPWR-LVR-INS-719"], arg=[(719, -0.05, 0.05)], enaz=3,
- hata="INS düğmesi OFF'ta değil. Üstünde fare tekerleğini çevir, en sola kadar gitsin.")
+ hata="INS düğmesi OFF konumunda değil. Üzerinde fare tekerleğini çevirerek en sola getiriniz.")
 
 adim("fcr",
- "SİSTEMLERİ KAPAT 2/6: RADAR\n\nNEREDE: Sağ konsolun ön tarafı, SNSR PWR paneli. FCR yazan anahtar.\n\nYAP: Anahtarı AŞAĞI, OFF konumuna al (sol tık)." + OTO,
- "Sağ konsolun ön tarafında radar anahtarı var. Aşağı, kapalı konuma al.",
+ "SİSTEM KAPATMA 2/6: RADAR\n\nYERİ: Sağ konsolun ön tarafı, SNSR PWR (sensör gücü) paneli. FCR (atış kontrol radarı) yazan anahtar.\n\nİŞLEM: Anahtarı AŞAĞI, OFF konumuna alınız; sol tıklayınız." + OTO,
+ "Radar. Sağ konsolun ön tarafındaki radar anahtarını aşağı, kapalı konuma alınız.",
  ["PTR-SNSR-TMB-FCR-672"], arg=[(672, *OFF)], enaz=2,
- hata="FCR anahtarı hâlâ açık. Üstüne gel ve sol tıkla.")
+ hata="Radar anahtarı (FCR) açık. Üzerine gelip sol tıklayınız.")
 
 adim("ralt",
- "SİSTEMLERİ KAPAT 3/6: RADAR ALTİMETRE\n\nNEREDE: Aynı panel, FCR'nin sağındaki RDR ALT anahtarı.\n\nYAP: En AŞAĞI, OFF konumuna al. Üç konumludur, iki kez sol tıklaman gerekebilir." + OTO,
- "Hemen sağındaki radar altimetre anahtarını en aşağı al. İki kez sol tıklaman gerekebilir.",
+ "SİSTEM KAPATMA 3/6: RADAR ALTİMETRE\n\nYERİ: Aynı panelde, radar anahtarının sağındaki RDR ALT anahtarı. Yere olan mesafeyi radarla ölçer.\n\nİŞLEM: En AŞAĞI, OFF konumuna alınız. Üç konumludur; iki kez sol tıklamanız gerekebilir." + OTO,
+ "Radar altimetre. Hemen sağındaki anahtarı en aşağı konuma alınız. İki kez sol tıklamanız gerekebilir.",
  ["PTR-SNSR-TMB-RDR-673"], arg=[(673, -1, -0.7)], enaz=2,
- hata="RDR ALT anahtarı en aşağıda değil. Üstüne gel ve bir kez daha sol tıkla.")
+ hata="Radar altimetre anahtarı (RDR ALT) en aşağıda değil. Bir kez daha sol tıklayınız.")
 
 adim("avi4",
- "SİSTEMLERİ KAPAT 4/6: DÖRT ANAHTAR\n\nNEREDE: Sağ konsol, AVIONICS POWER paneli. INS düğmesinin sağındaki sıra: MMC, ST STA, MFD, UFC. Dördü de kutuyla işaretli.\n\nYAP: Dördünü de AŞAĞI, OFF konumuna al (sol tık). Ekranlar kapanacak, bu normal." + OTO,
- "Sağ konsolda, yan yana dört anahtar işaretli. Dördünü de kapat. Ekranlar sönecek, bu normal.",
+ "SİSTEM KAPATMA 4/6: GÖREV SİSTEMLERİ\n\nYERİ: Sağ konsol, AVIONICS POWER paneli. Yan yana dört anahtar kutuyla işaretlidir:\n- MMC: görev bilgisayarı\n- ST STA: silah istasyonları\n- MFD: iki ekran\n- UFC: ön tuş takımı\n\nİŞLEM: Dördünü de AŞAĞI, OFF konumuna alınız. Ekranların kararması normaldir." + OTO,
+ "Görev sistemleri. Sağ konsolda işaretli dört anahtarı kapatınız. Ekranların kararması normaldir.",
  ["PTR-AVIPWR-TMB-MMC-715", "PTR-AVIPWR-TMB-STSTA-716", "PTR-AVIPWR-TMB-MFD-717", "PTR-AVIPWR-TMB-UFC-718"],
  arg=[(715, *OFF), (716, *OFF), (717, *OFF), (718, *OFF)], enaz=2,
- hata="Dört anahtardan en az biri hâlâ açık. MMC, ST STA, MFD ve UFC'nin hepsi aşağıda olmalı.")
+ hata="Dört anahtardan en az biri açık. MMC, ST STA, MFD ve UFC anahtarlarının tümü aşağıda olmalıdır.")
 
 adim("gps_dl",
- "SİSTEMLERİ KAPAT 5/6: GPS VE DL\n\nNEREDE: Aynı panel, dörtlü sıranın solunda GPS ve DL anahtarları. İkisi de işaretli.\n\nYAP: İkisini de AŞAĞI, OFF konumuna al." + OTO,
- "Aynı panelde, işaretli iki anahtarı da kapat.",
+ "SİSTEM KAPATMA 5/6: UYDU KONUMU VE VERİ BAĞI\n\nYERİ: Aynı panelde işaretli iki anahtar:\n- GPS: uydu ile konum belirleme\n- DL: diğer uçaklarla veri bağı\n\nİŞLEM: İkisini de AŞAĞI, OFF konumuna alınız." + OTO,
+ "Uydu konumu ve veri bağı. Aynı panelde işaretli iki anahtarı kapatınız.",
  ["PTR-AVIPWR-TMB-GPS-720", "PTR-AVIPWR-TMB-DL-721"], arg=[(720, *OFF), (721, *OFF)], enaz=2,
- hata="GPS veya DL hâlâ açık. İkisinin de üstüne gelip sol tıkla.")
+ hata="GPS veya DL anahtarı açık. İkisinin de üzerine gelip sol tıklayınız.")
 
 adim("mids",
- "SİSTEMLERİ KAPAT 6/6: MIDS\n\nNEREDE: Aynı panelin arka ucundaki MIDS LVT döner düğmesi.\n\nYAP: Düğmeyi OFF konumuna çevir. OFF ortadaki konumdur; ZERO'ya kadar gitme." + OTO,
- "Panelin arka ucundaki döner düğmeyi ortaya, kapalı konuma getir.",
+ "SİSTEM KAPATMA 6/6: BİLGİ DAĞITIM TERMİNALİ\n\nYERİ: Aynı panelin arka ucundaki MIDS LVT döner düğmesi. Veri bağının telsiz birimidir.\n\nİŞLEM: Düğmeyi OFF konumuna getiriniz. OFF, üç konumun ORTADAKİDİR. ZERO konumuna geçmeyiniz; o konum kayıtlı şifreleri siler." + OTO,
+ "Bilgi dağıtım terminali. Panelin arka ucundaki döner düğmeyi orta konuma getiriniz. Orta konumu geçmeyiniz.",
  ["PTR-AVIPWR-LVR-MIDS-723"], arg=[(723, 0.05, 0.15)], enaz=2,
- hata="MIDS LVT düğmesi OFF'ta değil. OFF, üç konumun ORTADAKİDİR. Fare tekerleğiyle çevir.")
+ hata="MIDS LVT düğmesi OFF konumunda değil. OFF, üç konumun ORTADAKİDİR. Fare tekerleğini kullanınız.")
 
 adim("motor",
- "MOTORU KAPAT\n\nTUŞ: Gaz tamamen kısıkken [RShift + End].\n\nNE OLACAK: Yakıt kesilir, motor yavaşlar. İkaz ışıkları yanar, bu normaldir.\n\nKONTROL: Sağdaki motor göstergelerinden RPM'in 20'nin altına düşmesini bekle (kutuyla işaretli)." + OTO,
- "Şimdi motoru kapat. Gaz tamamen kısıkken sağ şift ve end tuşlarına birlikte bas. Motor devri yüzde yirminin altına düşene kadar bekle. İkaz ışıkları normal.",
+ "MOTOR: KAPALI\n\nİŞLEM: Gaz tamamen kısıkken [RShift + End] tuşlarına basınız. Yakıt kesilir ve motor durur.\n\nTEYİT: Sağdaki işaretli göstergede motor devrinin (RPM) yüzde 20'nin altına indiğini izleyiniz.\n\nİkaz ışıklarının yanması bu aşamada normaldir." + OTO,
+ "Motoru durdurunuz. Gaz tamamen kısıkken, sağ Shift ve End tuşlarına birlikte basınız. Motor devrinin yüzde yirminin altına indiğini teyit ediniz. İkaz ışıkları normaldir.",
  [(0.695, -0.315, 0.279, 0.07)], arg=[(95, -1, 0.114)], enaz=3,
- hata="Motor devri hâlâ yüzde 20'nin üstünde. Gazı tamamen geri çek, sonra [RShift + End] tuşlarına bas ve bekle.")
+ hata="Motor devri yüzde 20'nin üzerinde. Gazı tamamen geri çekiniz, [RShift + End] tuşlarına basınız ve bekleyiniz.")
 
 adim("jfs",
- "JFS IŞIĞI SÖNÜK MÜ?\n\nNEREDE: Sol konsolun önü, motor çalıştırma paneli. JFS anahtarının solundaki RUN ışığı.\n\nYAP: Işık SÖNÜK olmalı. Yanıyorsa yer personeline bildirilir. Sadece bak." + BOS,
- "Sol konsolun önünde, motor çalıştırma panelindeki ışığa bak. Sönük olmalı.",
+ "ÇALIŞTIRMA MOTORU IŞIĞI: SÖNÜK\n\nYERİ: Sol konsolun önündeki motor çalıştırma paneli, JFS anahtarının solundaki RUN (çalışıyor) ışığı. JFS, ana motoru çalıştırmak için kullanılan küçük motordur.\n\nİŞLEM: Işığın SÖNÜK olduğunu gözle teyit ediniz. Yanıyorsa yer personeline bildirilir." + BOS,
+ "Sol konsolun önündeki motor çalıştırma paneline bakınız. İşaretli ışığın sönük olduğunu teyit ediniz.",
  ["PTR-ENGSTART-BTN-RUN-445"], bosluk=True)
 
 adim("epu",
- "EPU IŞIKLARI SÖNÜK MÜ?\n\nNEREDE: Sol konsol, ELEC paneli. MAIN PWR anahtarının sağ arkasındaki EPU GEN ve EPU PMG ışıkları.\n\nYAP: İkisi de SÖNÜK olmalı. Yanıyorlarsa acil güç ünitesi çalışmak üzere olabilir, bu tehlikelidir. Sadece bak." + BOS,
- "Biraz arkadaki elektrik panelinde iki küçük ışık var. İkisi de sönük olmalı.",
+ "ACİL GÜÇ ÜNİTESİ IŞIKLARI: SÖNÜK\n\nYERİ: Sol konsol, ELEC (elektrik) paneli. MAIN PWR anahtarının sağ arkasındaki EPU GEN ve EPU PMG ışıkları.\n\nİŞLEM: İkisinin de SÖNÜK olduğunu gözle teyit ediniz.\n\nNEDEN: Acil güç ünitesi zehirli yakıt (hidrazin) kullanır. Işık yanıyorsa yer personeli uçağa yaklaştırılmaz." + BOS,
+ "Biraz arkadaki elektrik paneline bakınız. Acil güç ünitesinin iki ışığının da sönük olduğunu teyit ediniz.",
  [EPUISIK], bosluk=True)
 
 adim("ana_guc",
- "ANA GÜCÜ KAPAT\n\nNEREDE: Sol konsol, ELEC paneli. MAIN PWR yazan anahtar.\n\nYAP: Anahtarı en AŞAĞI, OFF konumuna al. Üç konumludur: iki kez sol tıkla." + OTO,
- "Aynı paneldeki ana güç anahtarını en aşağı al. İki kez sol tıkla.",
+ "ANA ELEKTRİK GÜCÜ: KAPALI\n\nYERİ: Sol konsol, ELEC (elektrik) paneli. MAIN PWR (ana güç) yazan anahtar.\n\nİŞLEM: Anahtarı en AŞAĞI, OFF konumuna alınız. Üç konumludur; iki kez sol tıklayınız." + OTO,
+ "Ana elektrik gücünü kapatınız. Aynı paneldeki anahtarı en aşağı alınız. İki kez sol tıklayınız.",
  ["PTR-ELEC-TMB-MPWR-510"], arg=[(510, -1, -0.7)], enaz=2,
- hata="MAIN PWR OFF'ta değil. En aşağıda olmalı: üstüne gel ve bir kez daha sol tıkla.")
+ hata="Ana güç anahtarı (MAIN PWR) kapalı değil. En aşağıda olmalıdır; bir kez daha sol tıklayınız.")
 
 adim("kanopi_kilit",
- "KANOPİNİN KİLİDİNİ AÇ\n\nNEREDE: Solda, sol dizinin üstündeki panelin yanında, sarı kanopi kolu.\n\nYAP: Kola tıkla, YUKARI kalksın." + OTO,
- "Solda sarı kanopi kolu var. Tıkla, kilidi açılsın.",
+ "KANOPİ KİLİDİ: AÇIK\n\nYERİ: Sol dizinizin üzerindeki panelin yanındaki sarı kanopi (kokpit camı) kolu.\n\nİŞLEM: Kola tıklayınız; YUKARI konuma kalkmalıdır." + OTO,
+ "Kanopi kilidi. Solunuzdaki sarı kolu yukarı kaldırınız.",
  ["PTR-LARMS-CNPOPN-600"], arg=[(600, *OFF)], enaz=2,
- hata="Kanopi hâlâ kilitli. Sarı kola tıkla; kol YUKARI kalkmalı.")
+ hata="Kanopi kilitli. Sarı kola tıklayınız; kol YUKARI kalkmalıdır.")
 
 adim("kanopi_ac",
- "KANOPİYİ AÇ\n\nNEREDE: Sarı kolun solunda, yan duvardaki küçük kanopi anahtarı.\n\nYAP: Anahtarı YUKARI (OPEN) al: sağ tıkla. Ya da [LCtrl + C]." + OTO,
- "Son iş. Hemen solunda, yan duvardaki anahtarı yukarı al. Kanopi açılacak.",
+ "KANOPİ: AÇIK\n\nYERİ: Sarı kolun solunda, yan duvardaki küçük kanopi anahtarı.\n\nİŞLEM: Anahtarı YUKARI, OPEN (aç) konumuna alınız; sağ tıklayınız. Klavye: [LCtrl + C]." + OTO,
+ "Kanopiyi açınız. Hemen solundaki küçük anahtarı yukarı alınız.",
  ["PTR-LARMS-TMB-OPN-606"], kosul=[[c_arg(606, 0.5, 1)], [c_arg(7, 0.2, 1)]], enaz=2,
- hata="Kanopi açılmıyor. Yan duvardaki anahtara SAĞ tıkla ya da [LCtrl + C] tuşlarına bas.")
+ hata="Kanopi açılmıyor. Yan duvardaki anahtara SAĞ tıklayınız veya [LCtrl + C] tuşlarına basınız.")
 
 adim("son",
- "TEBRİKLER! DERS BİTTİ\n\nUçağı piste indirdin, park ettin ve bütün sistemleri kendin kapattın.\n\nEtrafa bakmaya devam edebilir ya da [ESC] ile dersi bitirebilirsin.",
- "Tebrikler, ders bitti. Uçağı indirdin, park ettin ve kapattın. Eskeyp tuşuyla dersi bitirebilirsin.", enaz=0)
+ "GÖREV TAMAMLANDI\n\nKartal 1, uçağı emniyetle indirdiniz, park ettiniz ve kapatma kontrol listesini eksiksiz tamamladınız. Tebrik ederim.\n\nDersi bitirmek için [ESC] tuşuna basınız.",
+ "Kartal Bir, görev tamamlandı. Uçağı emniyetle indirdiniz ve kontrol listesini eksiksiz uyguladınız. Tebrik ederim. Öğretmen pilot, tamam.", enaz=0)
 
-SES_HATA = "Henüz olmadı. Ekrandaki açıklamaya tekrar bak."
+SES_HATA = "Teyit edilemedi. Ekrandaki açıklamayı inceleyiniz."

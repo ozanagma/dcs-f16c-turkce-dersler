@@ -9,6 +9,7 @@ kaynak, cikti, modul = sys.argv[1:4]
 sesdir = sys.argv[4] if len(sys.argv) > 4 else None
 z = zipfile.ZipFile(kaynak)
 D = importlib.import_module(modul); S = D.S
+KAPLAMA = 'thk_191_filo'     # her derste oyuncunun ucagi: Turk Hava Kuvvetleri, 191. Filo
 F = lambda k: 1000 + k      # adim basladi
 B = lambda k: 2000 + k      # bosluk basildi
 M = lambda k: 4000 + k      # mandal (belirsiz kontrol)
@@ -23,23 +24,31 @@ def ses(ad):
     else: return None
     kaynaklar['ResKey_Adim_' + ad] = ad + '.ogg'; dosyalar[yol] = veri
     return 'ResKey_Adim_' + ad
-def baslat(k, ilk=False):
-    s = S[k]; key = f'DictKey_ActionText_{20000 + k}'; sozluk[key] = s['metin']
-    a = []
-    if k:
-        a += [a_unhl(i) for i in range(1 + 10 * ((k - 1) % 2), 1 + 10 * ((k - 1) % 2) + len(S[k - 1]['isaret']))]
+SIRA = {s['id']: k for k, s in enumerate(S)}
+ISARET = lambda k: [100 + 10 * k + i for i in range(len(S[k]['isaret']))]
+def hedefler(k):
+    """k adiminin gecebilecegi adimlar: [(ek kosullar, adim)]"""
+    s = S[k]; b = [f for f, _ in s['dal']]
+    return [([c_on(f)], SIRA[h]) for f, h in s['dal']] + [([c_off(f) for f in b], SIRA[s['hedef']] if s['hedef'] else k + 1)]
+def baslat(k, once=None):
+    s = S[k]; key = f'DictKey_ActionText_{20000 + k}'; sozluk[key] = s['metin'].replace('{YAKIT}', 'göstergede okuduğunuz değer')
+    ilk = once is None
+    a = [] if ilk else [a_unhl(i) for i in ISARET(once)]
     a += s['once'] + [a_clr(D.SKIP), a_set(F(k)), a_stop(), a_text(key, delay=2 if ilk else 0)]
+    if s['canli']: a.append(a_script(canli_script(s['metin'], [F(h) for _, h in hedefler(k)])))
     r = ses(s['id'])
     if r: a.append(a_sound(r, 2 if ilk else 0))
-    a += [a_hl(1 + 10 * (k % 2) + i, h) for i, h in enumerate(s['isaret'])]
+    a += [a_hl(i, h) for i, h in zip(ISARET(k), s['isaret'])]
     if s['bosluk'] or s['mandal']: a.append(a_wait(B(k)))
     return a
 sozluk['DictKey_ActionRadioText_20900'] = 'Bu adımı geç'
-T = [('triggerStart', 'basla ' + S[0]['id'], [], [a_cmd(816), a_radio('DictKey_ActionRadioText_20900', D.SKIP)] + baslat(0, True))]
+T = [('triggerStart', 'basla ' + S[0]['id'], [], [a_cmd(816), a_radio('DictKey_ActionRadioText_20900', D.SKIP)] + baslat(0))]
 for k in range(len(S) - 1):
     s = S[k]; t = [c_tsf(F(k), s['enaz'])]
     ek = [c_on(B(k))] if s['bosluk'] else []
     ek += [c_arg(*x) for x in s['arg']]
+    for ad, bayrak, kosullar in getattr(D, 'YARDIMCI', []):
+        if ad == s['id']: T.append(('triggerOnce', f'bayrak {bayrak} {ad}', [[c_tsf(F(k), 1)] + x for x in kosullar], [a_set(bayrak)]))
     if s['mandal']:
         T.append(('triggerOnce', 'mandal ' + s['id'], [[c_tsf(F(k), 2)] + s['mandal']], [a_set(M(k))]))
         alt = [t + [c_on(M(k))], t + [c_on(B(k))]]
@@ -47,15 +56,18 @@ for k in range(len(S) - 1):
     else: alt = [t + ek]
     alt.append([c_tsf(F(k), 1), c_on(D.SKIP)])
     if s['id'] == 'aoa': T.append(('triggerOnce', 'aoa tutuldu', [[c_on(F(k)), c_arg(15, 0.28, 0.41)]], [a_set(3001)]))
-    T.append(('triggerOnce', f'{k + 2:02d} {S[k + 1]["id"]}', alt, baslat(k + 1)))
+    H = hedefler(k)
+    for x, h in H: T.append(('triggerOnce', f'{s["id"]} > {S[h]["id"]}', [c + x for c in alt], baslat(h, k)))
     if s['hata']:
-        key = f'DictKey_ActionText_{21000 + k}'; sozluk[key] = 'HENÜZ OLMADI: ' + s['hata']
-        kos = [c_tsf(F(k), max(2, s['enaz'])), c_on(B(k)), c_off(F(k + 1))] if s['bosluk'] else [c_tsf(F(k), 40), c_off(F(k + 1))]
+        key = f'DictKey_ActionText_{21000 + k}'; sozluk[key] = D.HATA + s['hata']
+        bitmedi = [c_off(F(h)) for _, h in H]
+        kos = [c_tsf(F(k), max(2, s['enaz'])), c_on(B(k))] + bitmedi if s['bosluk'] else [c_tsf(F(k), 40)] + bitmedi
         r = ses('hata')
         T.append(('triggerOnce', 'uyari ' + s['id'], [kos], [a_text(key, 30, False)] + ([a_stop(), a_sound(r)] if r else [])))
 m = z.read('mission').decode('utf8')
 eski = set(re.findall(r'\["file"\] = "(ResKey_\w+)"', m))
 m = replace_section(m, 'trig', lua(compile_trig(T), 1, raw=True)); m = replace_section(m, 'trigrules', lua(rules(T), 1))
+m = oyuncu_ayarla(m, KAPLAMA, getattr(D, 'YAKIT_KG', None))
 m = re.sub(r'\["maxDictId"\] = \d+', '["maxDictId"] = 21999', m)
 d = z.read('l10n/DEFAULT/dictionary').decode('utf8')
 d = re.sub(r'\t\["(?:DictKey_ActionText_2[01]\d{3}|DictKey_ActionRadioText_20900)"\] = "(?:[^"\\]|\\.)*",\n', '', d, flags=re.S)  # onceki uretimin metinleri

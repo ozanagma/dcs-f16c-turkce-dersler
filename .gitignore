@@ -1,4 +1,3 @@
 __pycache__/
-*.wav
-*.onnx
-*.onnx.json
+kayit/
+ses/

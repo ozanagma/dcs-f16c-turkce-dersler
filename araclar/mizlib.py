@@ -77,6 +77,37 @@ def replace_section(m, name, new):
 
 def c_uarg(u, a, lo, hi): return f'c_unit_argument_in_range({u}, {a}, {num(lo)}, {num(hi)})', {'predicate':'c_unit_argument_in_range','unit':u,'argument':a,'_min':lo,'_max':hi,'coalitionlist':'red','zone':''}
 
+def a_script(k): return f'a_do_script({q(k)})', dict(predicate='a_do_script', text=k)
+
+CANLI_LUA = """local T=[[%s]] local son=nil
+local function dur(n) local v=trigger.misc.getUserFlag(n) return v==true or (type(v)=='number' and v~=0) end
+local function f(_,t)
+%s
+local u=world.getPlayer() if not u then return t+1 end
+local d=u:getDesc() local lb=math.floor(u:getFuel()*((d and d.fuelMassMax) or 3249)*2.20462/50+0.5)*50
+if lb~=son then son=lb trigger.action.outText((string.gsub(string.gsub(T,'|',string.char(10)),'{YAKIT}',tostring(lb)..' libre')),1000,true) end
+return t+1 end
+timer.scheduleFunction(f,nil,timer.getTime()+1)"""
+def canli_script(metin, bayraklar):
+    """Metindeki {YAKIT} yerine ucaktaki yakiti yazar; deger degistikce yeniler, bayraklardan biri acilinca durur.
+    Tetik metninde kacis gerekmesin diye cift tirnak, ters bolu ve satir sonu kullanilmaz."""
+    s = CANLI_LUA % (metin.replace('\n', '|'), ' '.join(f"if dur('{b}') then return nil end" for b in bayraklar))
+    s = s.replace('\n', ' ')
+    assert not set(s) & set('"\\\n') and metin.count('|') == 0 and ']]' not in metin
+    return s
+
+def oyuncu_ayarla(m, kaplama, yakit_kg=None):
+    """Oyuncunun ucagina kaplama ve (istenirse) baslangic yakiti verir."""
+    assert m.count('["skill"] = "Player"') == 1
+    p = m.index('["skill"] = "Player"')
+    b = [x for x in re.finditer(r'\n(\t+)\[\d+\] = \n\1\{\n', m[:p])][-1]; t = b.group(1)
+    son = m.index('\n' + t + '}, -- end of', p); blok = m[b.end():son]
+    blok = re.sub(r'\t+\["livery_id"\] = "[^"]*",\n', '', blok)
+    blok = f'{t}\t["livery_id"] = "{kaplama}",\n' + blok
+    if yakit_kg:
+        blok, n = re.subn(r'\["fuel"\] = [\d.]+,', f'["fuel"] = {yakit_kg},', blok); assert n == 1
+    return m[:b.end()] + blok + m[son:]
+
 # ---- mission dosyasini (Lua tablosu) okuma ----
 tok=re.compile(r'\s*(?:--\s*end of[^\n]*\n?)*\s*("(?:[^"\\]|\\.)*"|[{}\[\]=,]|[^\s{}\[\]=,]+)',re.S)
 def parse(t):
