@@ -1,5 +1,5 @@
 """6. ders: on panel (ICP) ve kucuk veri ekrani (DED).
-Ucak ders boyunca havada sabittir. Tus adimlarinda once EKRANDAKI SONUC kontrol edilir (c_yazi);
+Ucak ders boyunca havada sabittir; ders bitince istenirse serbest birakilir. Tus adimlarinda once EKRANDAKI SONUC kontrol edilir (c_yazi);
 oyun ekran yazisini vermiyorsa tusa basildigi kontrol edilir."""
 import math
 from ortak import *
@@ -270,6 +270,36 @@ tusla("sinav",
  [dugme("COM1-165"), dugme("NMB5-176"), dugme("ENTR-178"), alan(1, 0, 11)], [ENTR], UHF("5"), deger=(UHF_OK, ANA), enaz=2, hata="UHF satırında 5 yazmıyor. Baştan deneyiniz: veri kolunu sola (RTN) itiniz, ardından sırasıyla COM 1, 5 ve ENTR düğmelerine basınız.")
 
 adim("son",
- "GÖREV TAMAMLANDI\n\nKartal 1, ön paneli kullanmayı öğrendiniz. Tebrik ederim.\n\nAKLINIZDA KALSIN:\n- Kaybolduğunuzda: veri kolu SOLA, ana sayfa.\n- Rakam, yıldızların arasına girer; ENTR ile onaylanır, RCL ile silinir.\n- Ok işareti neredeyse, artırma tuşu onu değiştirir.\n- Kanal değiştirme: COM 1, rakam, ENTR.\n\nTekrar çalışmak için [LShift + R] tuşlarına basınız. Dersi bitirmek için [ESC] tuşuna basınız.",
- "Kartal Bir, görev tamamlandı. Aklınızda kalsın. Kaybolduğunuzda veri kolunu sola itiniz. Rakam yıldızların arasına girer, onay düğmesiyle geçerli olur. Tebrik ederim. Öğretmen pilot, tamam.", enaz=0,
+ "GÖREV TAMAMLANDI\n\nKartal 1, ön paneli kullanmayı öğrendiniz. Tebrik ederim.\n\nAKLINIZDA KALSIN:\n- Kaybolduğunuzda: veri kolu SOLA, ana sayfa.\n- Rakam, yıldızların arasına girer; ENTR ile onaylanır, RCL ile silinir.\n- Ok işareti neredeyse, artırma tuşu onu değiştirir.\n- Kanal değiştirme: COM 1, rakam, ENTR.\n\nŞİMDİ NE YAPABİLİRSİNİZ:\n- UÇMAYA DEVAM: [BOŞLUK ÇUBUĞU]. Uçak hemen hareket etmez; önce kısa bir hazırlık yapılır.\n- TEKRAR ÇALIŞMA: [LShift + R]\n- DERSİ BİTİRME: [ESC]",
+ "Kartal Bir, görev tamamlandı. Aklınızda kalsın. Kaybolduğunuzda veri kolunu sola itiniz. Rakam yıldızların arasına girer, onay düğmesiyle geçerli olur. Tebrik ederim. Uçmaya devam etmek isterseniz boşluk çubuğuna basınız.", bosluk=True, enaz=3,
  once=[a_script("local g=trigger.misc.getUserFlag env.info('DERS06 ekran='..tostring(g('3010'))..' uhf='..tostring(g('3011'))..' vhf='..tostring(g('3012'))..' nokta='..tostring(g('3013'))..' tacan='..tostring(g('3014'))..' dinleme='..tostring(g('" + str(7000 + 10 * [s['id'] for s in S].index('hava_bas')) + "')))")])
+
+# ---------------------------------------------------------------- 10. SERBEST UCUS (istege bagli)
+HAREKET = 3020                                           # bayrak: ucak zaten hareket ediyor (kullanici sabitlemeyi kendisi kaldirmis)
+adim("devam",
+ "SERBEST UÇUŞ 1/2: HAZIRLIK\n\nUçak şu anda yaklaşık 3000 feet yükseklikte, burnu doğuya dönük olarak sabittir. Sağınız DENİZ, solunuz DAĞDIR.\n\nİŞLEM:\n1. JOYSTICK: Ortada bırakınız.\n2. GAZ: Gaz kolunu, motor devri yüzde 80-90 olacak biçimde ileri alınız.\n\nYERİ: Devir, orta panelin sağındaki yuvarlak RPM (motor devri) göstergesinden okunur; kutuyla işaretlidir.\n\nNEDEN: Uçak serbest kalınca gaz kolunuzun gerçek konumu geçerli olur. Kol geride kalırsa uçak hız kaybeder ve alçalır.\n\nDİKKAT: [BOŞLUK ÇUBUĞU]'na bastığınızda motor devri kontrol edilir ve uçak HAREKETE GEÇER.",
+ "Uçağı serbest bırakmadan önce hazırlanınız. Joysticki ortada bırakınız. Gaz kolunu ileri alıp motor devrini yüzde seksen ile doksan arasına getiriniz. Sağınız deniz, solunuz dağdır. Boşluk çubuğuna bastığınızda uçak harekete geçecektir.",
+ [DEVIR], bosluk=True, arg=[(95, 0.5, 1.0)], enaz=4,     # 0.5: yaklasik yuzde 75 devir
+ hata="Motor devri düşük. Gaz kolunu ileri alınız, RPM göstergesinde en az 80 okuyunuz. Devir 75'i geçince uçak kendiliğinden HAREKETE GEÇER. Devir hiç değişmiyorsa: telsiz menüsü > F10 > \"Bu adımı geç\".",
+ ucus="""local k=DERS.k
+ trigger.action.setUserFlag('3020',(k.i0 and math.abs(d.ileri-k.i0)+math.abs(d.yan-k.y0)>30) or false)
+ k.i0=d.ileri k.y0=d.yan return nil""")
+
+adim("serbest",
+ "SERBEST UÇUŞ 2/2: UÇAK SİZDE\n\nÖnce kanatları düz, burnu ufukta tutunuz. Ardından istediğiniz gibi uçunuz.\n\n- Uçağı yeniden sabitlemek veya serbest bırakmak: [Sol Shift + Sol Windows + Pause]\n- Bu yazıyı kapatmak: [BOŞLUK ÇUBUĞU]",
+ "Uçak sizde. Önce kanatları düz, burnu ufukta tutunuz. Hızınızı ve yüksekliğinizi ekrandan izleyebilirsiniz.",
+ [HUD_HIZ, HUD_YUK], bosluk=True, enaz=5,
+ ucus="""if not d.u:inAir() then return 'YERDESİNİZ. Tekrar uçmak için: [LShift + R]' end
+ local s,q,v='',d.u:getPosition().p,d.u:getVelocity()
+ for t=5,30,5 do if land.getHeight({x=q.x+v.x*t,y=q.z+v.z*t})>q.y+v.y*t-90 and (DERS.parca(d,0) or 0)<0.5 then s='ÖNÜNÜZDE YÜKSEK ARAZİ: burnu kaldırınız ve denize doğru dönünüz'..string.char(10) break end end
+ if (DERS.parca(d,0) or 0)>0.5 then s=s..DERS.aci(d) else s=s..DERS.sat('HIZ',DERS.yu(d.hiz,5),' knot',230,450,'hız az: gazı artırınız, burnu hafifçe indiriniz','hız fazla: gazı azaltınız') end
+ local f=DERS.yu(d.agl*3.28084,50)
+ s=s..'YERDEN YÜKSEKLİK: '..tostring(f)..' feet'..((f<1000 and (DERS.parca(d,0) or 0)<0.5 and '  >  alçaksınız: burnu kaldırınız') or '')..string.char(10)
+ local a,b=-197784.8-q.x,517046.7-q.z
+ local y=DERS.yu((math.deg(math.atan2(b,a))-6)%360,5) if y==0 then y=360 end
+ return s..'GUDAUTA MEYDANI: yön '..string.format('%03d',y)..', uzaklık '..string.format('%.1f',math.sqrt(a*a+b*b)/1852)..' mil'""")
+
+adim("bitis",
+ "İYİ UÇUŞLAR, KARTAL 1\n\nYeniden sabitlemek: [Sol Shift + Sol Windows + Pause]\nTekrar çalışmak: [LShift + R]     Bitirmek: [ESC]",
+ "İyi uçuşlar, Kartal Bir. Öğretmen pilot, tamam.", enaz=0, sure=15)
+TETIK += [('triggerOnce', 'ucak serbest', [[c_on(1000 + [s['id'] for s in S].index('serbest')), c_off(HAREKET)]], [a_cmd(816)])]

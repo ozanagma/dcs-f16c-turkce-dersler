@@ -9,6 +9,7 @@ adim() alanlari: id, metin (ekran), ses (okunus), isaret (kokpitteki kutular) ve
   canli=True         : metindeki {YAKIT} oyundan okunur
   ucus='lua'         : metnin altina her saniye yazilan canli degerler (araclar/ucus.lua)
   resim='ad.png'     : kaynak/resim altindaki sema, ekranin solunda gosterilir
+  sure=sn            : yazi bu kadar kalir (verilmezse sonraki adima kadar)
   tus=[(cihaz, komut, min, max, arg, argmin, argmax)] : tusa basilinca 6000+10*adim+i bayragi acilir"""
 from mizlib import *
 U = 7039                       # oyuncunun ucagi
@@ -33,6 +34,6 @@ AOA     = ("PTR-AOA-LVL-794", 0.07)
 
 def adimlar():
     S = []
-    def adim(id, metin, ses, isaret=(), bosluk=False, arg=(), kosul=None, enaz=1, hata=None, once=(), mandal=None, hedef=None, dal=(), canli=False, ucus=None, resim=None, tus=()):
-        S.append(dict(id=id, metin=metin, ses=ses, isaret=list(isaret), bosluk=bosluk, arg=list(arg), kosul=kosul, enaz=enaz, hata=hata, once=list(once), mandal=mandal, hedef=hedef, dal=list(dal), canli=canli, ucus=ucus, resim=resim, tus=list(tus)))
+    def adim(id, metin, ses, isaret=(), bosluk=False, arg=(), kosul=None, enaz=1, hata=None, once=(), mandal=None, hedef=None, dal=(), canli=False, ucus=None, resim=None, tus=(), sure=1000):
+        S.append(dict(id=id, metin=metin, ses=ses, isaret=list(isaret), bosluk=bosluk, arg=list(arg), kosul=kosul, enaz=enaz, hata=hata, once=list(once), mandal=mandal, hedef=hedef, dal=list(dal), canli=canli, ucus=ucus, resim=resim, tus=list(tus), sure=sure))
     return S, adim

@@ -38,7 +38,7 @@ def baslat(k, once=None):
     s = S[k]; key = f'DictKey_ActionText_{20000 + k}'; sozluk[key] = s['metin'].replace('{YAKIT}', 'göstergede okuduğunuz değer')
     ilk = once is None
     a = [] if ilk else [a_unhl(i) for i in ISARET(once)]
-    a += s['once'] + [a_clr(D.SKIP), a_set(F(k)), a_stop(), a_text(key, delay=2 if ilk else 0)]
+    a += s['once'] + [a_clr(D.SKIP), a_set(F(k)), a_stop(), a_text(key, s.get('sure', 1000), delay=2 if ilk else 0)]
     if s['canli']: a.append(a_script(canli_script(s['metin'], [F(h) for _, h in hedefler(k)])))
     if s.get('ucus'): a.append(a_script(ucus_script(s['metin'], [F(h) for _, h in hedefler(k)], s['ucus'])))
     if RESIMLI: a.append(a_picture(resim(s['resim'])) if s.get('resim') else a_picture_stop())

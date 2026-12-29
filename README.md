@@ -16,8 +16,8 @@ DCS World F-16C eğitim görevlerinin adım adım, Türkçe sürümleri. Uçağ�
 | Ders | Dosya | Durum |
 |---|---|---|
 | 4. Düz Yaklaşma ile İniş | `dersler/04 - Düz Yaklaşma ile İniş.miz` | Sesli sürüm hazır. Oyun dışında simüle edildi, bu sürüm oyunda henüz denenmedi |
-| 5. Tepe Dönüşü ile İniş | `dersler/05 - Tepe Dönüşü ile İniş.miz` | Sesli sürüm hazır. Oyun dışında simüle edildi, oyunda henüz denenmedi |
-| 6. Ön Panel Kontrolleri | `dersler/06 - Ön Panel Kontrolleri.miz` | Sesli sürüm hazır. Oyun dışında simüle edildi, oyunda henüz denenmedi |
+| 5. Tepe Dönüşü ile İniş | `dersler/05 - Tepe Dönüşü ile İniş.miz` | Sesli sürüm hazır. Oyunda inişe kadar uçuldu |
+| 6. Ön Panel Kontrolleri | `dersler/06 - Ön Panel Kontrolleri.miz` | Sesli sürüm hazır. Oyunda görev sonuna kadar tamamlandı; sondaki isteğe bağlı serbest uçuş yalnızca simüle edildi |
 
 ## Kurulum
 

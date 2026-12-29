@@ -121,6 +121,7 @@ def ucus_kitapligi():
     return s
 def ucus_script(metin, bayraklar, govde):
     """Ucus adimi: metnin altina govdenin dondurdugu satirlar her saniye yazilir (d: DERS.oku() degerleri)."""
+    if metin.endswith(']'): metin += ' '      # Lua uzun metni ]]] ile erken kapanmasin
     f = ','.join(f"'{b}'" for b in bayraklar); g = ' '.join(x.strip() for x in govde.strip().split('\n'))
     s = f"DERS.adim({{{f}}},[[{metin}]],function(d) {g} end)".replace('\n', '|')
     assert not set(s) & set('"\\\n') and metin.count('|') == 0 and ']]' not in metin, metin[:40]

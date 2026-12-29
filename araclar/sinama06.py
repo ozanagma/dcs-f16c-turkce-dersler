@@ -107,7 +107,7 @@ def oyna(ad, okunur=True, dinler=True, dolgu=str, yanlis=False, basili=1, dogrud
     if okunur: assert (P.sayfa, P.uhf, P.vhf, P.kanal, P.mod) == ('CNI', '5', '131.00', '16', 'NAV') or dogrudan, P.__dict__
     print(f"{ad}: {len(yol)} adim tamam; uyari {len(o.uyari)}; {o.lua('return LOG[#LOG]')}"); return o, yol
 
-for ad, f in (('bosluksuz', str), ('sola dolgulu', lambda x: x.rjust(6) if len(x) > 3 or '.' in x else x.rjust(3)), ('saga dolgulu', lambda x: x.ljust(3))): o, yol = oyna('ekran okunuyor, ' + ad, dolgu=f); assert len(yol) == len(Sx) - 1
+for ad, f in (('bosluksuz', str), ('sola dolgulu', lambda x: x.rjust(6) if len(x) > 3 or '.' in x else x.rjust(3)), ('saga dolgulu', lambda x: x.ljust(3))): o, yol = oyna('ekran okunuyor, ' + ad, dolgu=f); assert len(yol) == N['son']
 oyna('yanlis tuslar', yanlis=True)
 oyna('degisen alanlar okunamiyor', degisken=False)
 oyna('ekran okunamiyor, komut dinleme var', okunur=False)
@@ -116,7 +116,28 @@ oyna('ekran okunuyor, dinleme yok', dinler=False)
 oyna('dugme 3 sn basili tutuluyor', basili=3)
 oyna('dugme 3 sn basili, dinleme yok', basili=3, dinler=False, okunur=False)
 oyna('dogrudan alistirma', dogrudan=True)
+
+def serbest(ad, elle=None, betik=True, gaz=.437):
+    """Ders bittikten sonra ucagin serbest birakilmasi. elle: kullanici sabitlemeyi hazirlikta kendisi kaldirdi ('kalkti') veya kaldirip yeniden sabitledi ('geri')."""
+    o = Oyun(G, Ucak(-193510.6, 511133.2, 914.4, 94, 138.9), {542: 1, 190: .8, 95: gaz}, betik)
+    while Sx[o.cur]['id'] != 'son': o.sn(2); o.flag[950] = o.t; o.sn(1); o.arg[190] = .2 if Sx[o.cur]['id'] == 'sym_ac' else .8; o.arg[186] = 1 if Sx[o.cur]['id'] == 'sapma_norm' else 0
+    o.sn(30); assert o.cur == N['son'] and o.dur; o.bosluk(); o.sn(2); assert o.cur == N['devam'] and o.dur
+    o.sn(5); assert o.cur == N['devam'] and o.dur
+    if gaz < .5: n = len(o.uyari); o.bosluk(); o.sn(5); assert o.cur == N['devam'] and o.dur and len(o.uyari) == n + 1 and 'Motor devri düşük' in o.uyari[-1], 'dusuk devir gecti'
+    if elle: o.dur = False; o.sn(4)
+    if elle == 'geri': o.dur = True; o.sn(3)
+    if gaz < .5: o.arg[95] = .6
+    else: o.bosluk()
+    o.sn(3); assert o.cur == N['serbest'] and not o.dur, ('serbest kalmadi', ad, o.cur, o.dur)
+    if betik:
+        assert 'GUDAUTA MEYDANI' in o.txt and 'YÜKSEK ARAZİ' not in o.txt; ilk = o.txt.split('\n\n')[-1].replace('\n', ' / '); assert o.txt.count('UYGUN') == 1, o.txt
+        o.lua('ESKI=land.getHeight land.getHeight=function(p) return p.y>ST.pos.p.z+1500 and 1200 or 21 end'); o.sn(2); assert 'YÜKSEK ARAZİ' in o.txt; o.lua('land.getHeight=ESKI')
+        o.u.v = 90; o.sn(2); assert 'hız az' in o.txt; o.u.takim_kol = 1; o.sn(9); assert 'HÜCUM AÇISI' in o.txt and 'HIZ:' not in o.txt; o.u.takim_kol = 0; o.sn(9); o.u.v = 138.9
+        o.u.y = 200; o.sn(2); assert 'alçaksınız' in o.txt; o.u.y = 23; o.u.yerde = True; o.sn(2); assert 'YERDESİNİZ' in o.txt; o.u.y = 914; o.u.yerde = False
+    o.sn(20); assert o.cur == N['serbest'] and not o.dur; o.bosluk(); o.sn(2); assert o.cur == N['bitis'] and not o.dur and not o.hl; n = len(o.gunluk); o.sn(20); assert len(o.gunluk) == n and not o.dur, 'yazi kapanmadi'
+    print(f'serbest ucus, {ad}: tamam', '| ' + ilk if betik else '')
+serbest('gaz hazir', gaz=.6); serbest('gaz geride'); serbest('sabitleme elle kaldirilmis', 'kalkti'); serbest('elle kaldirilip yeniden sabitlenmis', 'geri'); serbest('betikler calismazsa', betik=False)
 o = Oyun(G, Ucak(-193510.6, 511133.2, 914.4, 94, 138.9), {542: 1, 190: .8}); n = 0
-while Sx[o.cur]['id'] != 'son':
+while Sx[o.cur]['id'] != 'bitis':
     i = o.cur; o.sn(2); assert o.cur == i, Sx[i]['id']; o.flag[950] = o.t; o.sn(1); n += 1; assert o.cur == i + 1, ('F10 gecmedi', Sx[i]['id']); o.arg[190] = .2 if Sx[o.cur]['id'] == 'sym_ac' else .8; o.arg[186] = 1 if Sx[o.cur]['id'] == 'sapma_norm' else 0
-print('F10 ile gecis tamam,', n, 'adim'); print('sesli adim', sum(f"l10n/DEFAULT/{s['id']}.ogg" in G.z.namelist() for s in Sx), '/', len(Sx))
+assert not o.dur; print('F10 ile gecis tamam,', n, 'adim'); print('sesli adim', sum(f"l10n/DEFAULT/{s['id']}.ogg" in G.z.namelist() for s in Sx), '/', len(Sx))

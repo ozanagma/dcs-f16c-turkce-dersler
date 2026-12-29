@@ -12,7 +12,7 @@ class Lua:
         s.l = vp(L.luaL_newstate()); L.luaL_openlibs(s.l)
         s('''math.atan2=math.atan NOW=0 Q={} FL={} YENI={} OUT={} LOG={} ST=nil YAKIT=0.6
           timer={getTime=function() return NOW end,scheduleFunction=function(f,a,t) Q[#Q+1]={f,a,t} return #Q end}
-          trigger={misc={getUserFlag=function(n) return FL[tostring(n)] or 0 end},action={setUserFlag=function(n,v) FL[tostring(n)]=1 YENI[#YENI+1]=tostring(n) end,outText=function(t,sn,c) assert(type(t)=='string' and c==true) OUT[#OUT+1]=t end}}
+          trigger={misc={getUserFlag=function(n) return FL[tostring(n)] or 0 end},action={setUserFlag=function(n,v) local a=(v==false or v==0) FL[tostring(n)]=(a and 0) or 1 YENI[#YENI+1]=((a and '-') or '')..tostring(n) end,outText=function(t,sn,c) assert(type(t)=='string' and c==true) OUT[#OUT+1]=t end}}
           env={info=function(t) LOG[#LOG+1]=t end}
           land={getHeight=function(p) return 21 end}
           atmosphere={getTemperatureAndPressure=function(p) local T=293.15-0.0065*p.y return T,101728*(T/293.15)^5.2559 end}
@@ -100,7 +100,8 @@ class Oyun:
                 if i % 5 == 4: s.durum(); s.lua(f'KOS({s.t + (i + 1) / 10})')
             s.t += 1
             for f in s.lua("local r=table.concat(YENI,' ') YENI={} return r").split():
-                if int(f) not in s.flag: s.flag[int(f)] = s.t
+                if f[0] == '-': s.flag.pop(int(f[1:]), 0)
+                elif int(f) not in s.flag: s.flag[int(f)] = s.t
             y = s.lua("local r=OUT[#OUT] or '' OUT={} return r")
             if y: s.txt = y; s.gunluk.append((s.t, s.cur, y))
             h = s.lua("return table.concat(LOG,'; ')"); assert 'DERS06' in h or not h, ('betik hatasi', h)
