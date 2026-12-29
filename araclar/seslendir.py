@@ -22,7 +22,8 @@ def yukle():
     return VoxCPM.from_pretrained(MODEL, load_denoiser=False, optimize=False)
 
 def olc(x, metin):
-    """Konusma hizi (harf/sn, duraklamalar haric), ses perdesi ve cumle sayisina gore duraklama; uygunsuzsa nedeni."""
+    """Konusma hizi (harf/sn, duraklamalar haric), ses perdesi ve cumle sayisina gore duraklama; uygunsuzsa nedeni.
+    Model bazen son heceyi bitirmeden durur: konusma kaydin son 40 ms'sine kadar suruyorsa sonu kesiktir."""
     import librosa
     n = HIZ // 50; r = np.sqrt((x[:len(x) // n * n].reshape(-1, n) ** 2).mean(1)); dolu = r > 0.08 * np.percentile(r, 90)
     ses = np.where(dolu)[0]; ic = dolu[ses[0]:ses[-1] + 1]; hiz = sum(c.isalpha() for c in metin) / (ic.sum() * 0.02)
@@ -33,7 +34,7 @@ def olc(x, metin):
         uzun = max(uzun, k * 0.02)
     f0 = float(np.nanmedian(librosa.pyin(librosa.resample(x, orig_sr=HIZ, target_sr=16000), fmin=60, fmax=300, sr=16000, frame_length=1024)[0]))
     cumle = sum(metin.count(c) for c in '.?!')
-    neden = ('hiz ' if not 10 <= hiz <= 24 else '') + ('perde ' if not 95 <= f0 <= 165 else '') + ('uzun-bosluk ' if uzun > 1.6 else '') + ('cumle-eksik ' if bos < cumle - 1 else '')
+    neden = ('hiz ' if not 10 <= hiz <= 24 else '') + ('perde ' if not 95 <= f0 <= 165 else '') + ('uzun-bosluk ' if uzun > 1.6 else '') + ('cumle-eksik ' if bos < cumle - 1 else '') + ('sonu-kesik ' if ses[-1] >= len(r) - 2 else '')
     return dict(sn=round(len(x) / HIZ, 1), hiz=round(float(hiz), 1), perde=round(f0), bosluk=round(uzun, 2), duraklama=bos, cumle=cumle, neden=neden.strip())
 
 def ana():
