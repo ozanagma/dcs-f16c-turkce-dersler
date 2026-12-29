@@ -6,6 +6,7 @@ DCS World F-16C eğitim görevlerinin adım adım, Türkçe sürümleri. Uçağ�
 - Yapılacak yer kokpitte işaret kutusuyla gösterilir, metin de nerede olduğunu anlatır.
 - Anahtarın konumu okunabiliyorsa kontrol edilir. Yanlışsa ders ilerlemez ve ne yapılacağını yazar.
 - Yakıt gibi değişen değerler oyundan canlı okunur. Yakıt dengesizse ders bunu fark eder ve düzelttirir.
+- Uçuş sırasında hız, yükseklik, yatış ve pist hattından sapma ekranda canlı yazılır, gereken düzeltme söylenir. Zor hareketlerden önce uçak havada sabitlenir ve hareket şemayla anlatılır (5. dersten itibaren).
 - Uçak, oyunun kendi Türk Hava Kuvvetleri 191. Filo kaplamasıyla başlar.
 - Her adımı öğretmen pilot Türkçe okur. Ses yapaydır, gerçek bir kişiye ait değildir.
 - Takılan adım telsiz menüsü > F10 > "Bu adımı geç" ile geçilir.
@@ -15,6 +16,7 @@ DCS World F-16C eğitim görevlerinin adım adım, Türkçe sürümleri. Uçağ�
 | Ders | Dosya | Durum |
 |---|---|---|
 | 4. Düz Yaklaşma ile İniş | `dersler/04 - Düz Yaklaşma ile İniş.miz` | Sesli sürüm hazır. Oyun dışında simüle edildi, bu sürüm oyunda henüz denenmedi |
+| 5. Tepe Dönüşü ile İniş | `dersler/05 - Tepe Dönüşü ile İniş.miz` | Sesli sürüm hazır. Oyun dışında simüle edildi, oyunda henüz denenmedi |
 
 ## Kurulum
 
@@ -30,6 +32,8 @@ Adımların metni, okunuşu, işaretleri ve kontrolleri `kaynak/ders04.py` için
 python3 araclar/uret.py "dersler/04 - Düz Yaklaşma ile İniş.miz" /tmp/yeni.miz ders04
 python3 araclar/sinama.py /tmp/yeni.miz
 ```
+
+5. ders için modül adı `ders05`, sınama `araclar/sinama05.py`'dir. Bu sınama paterni basit bir uçuş modeliyle uçurur ve canlı yönlendirme betiklerini gerçek Lua ile çalıştırır (`liblua5.4` gerekir). Şemaları `araclar/resim05.py` çizer (Pillow gerekir), canlı yönlendirmenin kodu `araclar/ucus.lua` içindedir.
 
 ## Seslendirmek
 

@@ -1,5 +1,5 @@
 """DCS .miz gorevine kucuk adimli ders tetikleyicileri yazar."""
-import re, zipfile
+import os, re, zipfile
 
 SKIP = 950
 def q(s): return '\\"' + s + '\\"'
@@ -77,6 +77,11 @@ def replace_section(m, name, new):
 
 def c_uarg(u, a, lo, hi): return f'c_unit_argument_in_range({u}, {a}, {num(lo)}, {num(hi)})', {'predicate':'c_unit_argument_in_range','unit':u,'argument':a,'_min':lo,'_max':hi,'coalitionlist':'red','zone':''}
 
+def c_head(u, lo, hi): return f'c_unit_heading({u}, {num(lo)}, {num(hi)})', dict(predicate='c_unit_heading', unit=u, min_unit_heading=lo, max_unit_heading=hi, coalitionlist='red', zone='')
+def c_bank(u, lo, hi): return f'c_unit_bank({u}, {num(lo)}, {num(hi)})', dict(predicate='c_unit_bank', unit=u, min_unit_bank=lo, max_unit_bank=hi, coalitionlist='red', zone='')
+def a_picture(key, secs=1000): return f'a_out_picture(getValueResourceByKey({q(key)}), {num(secs)}, true, 0, {q("0")}, {q("1")}, 100, {q("0")})', dict(predicate='a_out_picture', file=key, seconds=secs, clearview=True, start_delay=0, horzAlignment='0', vertAlignment='1', size=100, size_units='0', zone='')   # sol, dikeyde orta
+def a_picture_stop(): return 'a_out_picture_stop()', dict(predicate='a_out_picture_stop')
+
 def a_script(k): return f'a_do_script({q(k)})', dict(predicate='a_do_script', text=k)
 
 CANLI_LUA = """local T=[[%s]] local son=nil
@@ -95,6 +100,28 @@ def canli_script(metin, bayraklar):
     s = s.replace('\n', ' ')
     assert not set(s) & set('"\\\n') and metin.count('|') == 0 and ']]' not in metin
     return s
+
+def ucus_kitapligi():
+    """araclar/ucus.lua: yorumsuz, tek satir."""
+    s = ' '.join(x.strip() for x in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ucus.lua'), encoding='utf8') if x.strip() and not x.lstrip().startswith('--'))
+    assert not set(s) & set('"\\\n'), 'ucus.lua: cift tirnak veya ters bolu'
+    return s
+def ucus_script(metin, bayraklar, govde):
+    """Ucus adimi: metnin altina govdenin dondurdugu satirlar her saniye yazilir (d: DERS.oku() degerleri)."""
+    f = ','.join(f"'{b}'" for b in bayraklar); g = ' '.join(x.strip() for x in govde.strip().split('\n'))
+    s = f"DERS.adim({{{f}}},[[{metin}]],function(d) {g} end)".replace('\n', '|')
+    assert not set(s) & set('"\\\n') and metin.count('|') == 0 and ']]' not in metin, metin[:40]
+    return s
+
+def bolge_ekle(m, bolgeler):
+    """[(id, ad, x, y, yaricap)]: tetik bolgesi ekler; ayni adli eski bolge degistirilir."""
+    i = m.index('\t\t["zones"] = \n\t\t{\n'); e = '\t\t}, -- end of ["zones"]\n'; j = m.index(e, i); b = m[i:j]
+    for _, ad, *_ in bolgeler:          # once eskilerin hepsi silinir: numaralarda bosluk kalmasin
+        b = re.sub(r'\t\t\t\[\d+\] = \n\t\t\t\{\n(?:(?!\t\t\t\}, -- end).*\n)*?\t\t\t\t\["name"\] = "%s",\n(?:(?!\t\t\t\}, -- end).*\n)*?\t\t\t\}, -- end of \[\d+\]\n' % re.escape(ad), '', b)
+    for no, ad, x, y, r in bolgeler:
+        n = max(int(k) for k in re.findall(r'\n\t\t\t\[(\d+)\] = \n', b)) + 1
+        b += f'\t\t\t[{n}] = ' + lua(dict(radius=r, zoneId=no, color={1: 1, 2: 1, 3: 1, 4: 0.15}, properties={}, hidden=True, y=y, x=x, name=ad, type=0), 3) + f', -- end of [{n}]\n'
+    return m[:i] + b + m[j:]
 
 def oyuncu_ayarla(m, kaplama, yakit_kg=None):
     """Oyuncunun ucagina kaplama ve (istenirse) baslangic yakiti verir."""

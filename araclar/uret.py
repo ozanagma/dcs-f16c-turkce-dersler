@@ -24,6 +24,10 @@ def ses(ad):
     else: return None
     kaynaklar['ResKey_Adim_' + ad] = ad + '.ogg'; dosyalar[yol] = veri
     return 'ResKey_Adim_' + ad
+def resim(ad):
+    yol = 'l10n/DEFAULT/' + ad; dosyalar[yol] = open(os.path.join(KOK, 'kaynak', 'resim', ad), 'rb').read()
+    anahtar = 'ResKey_Resim_' + ad.split('.')[0]; kaynaklar[anahtar] = ad; return anahtar
+RESIMLI = any(s.get('resim') for s in S)
 SIRA = {s['id']: k for k, s in enumerate(S)}
 ISARET = lambda k: [100 + 10 * k + i for i in range(len(S[k]['isaret']))]
 def hedefler(k):
@@ -36,13 +40,19 @@ def baslat(k, once=None):
     a = [] if ilk else [a_unhl(i) for i in ISARET(once)]
     a += s['once'] + [a_clr(D.SKIP), a_set(F(k)), a_stop(), a_text(key, delay=2 if ilk else 0)]
     if s['canli']: a.append(a_script(canli_script(s['metin'], [F(h) for _, h in hedefler(k)])))
+    if s.get('ucus'): a.append(a_script(ucus_script(s['metin'], [F(h) for _, h in hedefler(k)], s['ucus'])))
+    if RESIMLI: a.append(a_picture(resim(s['resim'])) if s.get('resim') else a_picture_stop())
     r = ses(s['id'])
     if r: a.append(a_sound(r, 2 if ilk else 0))
     a += [a_hl(i, h) for i, h in zip(ISARET(k), s['isaret'])]
     if s['bosluk'] or s['mandal']: a.append(a_wait(B(k)))
     return a
 sozluk['DictKey_ActionRadioText_20900'] = 'Bu adımı geç'
-T = [('triggerStart', 'basla ' + S[0]['id'], [], [a_cmd(816), a_radio('DictKey_ActionRadioText_20900', D.SKIP)] + baslat(0))]
+EK_BASLANGIC = []
+for i, (bayrak, yazi) in enumerate(getattr(D, 'RADYO', []), 1):      # F10 menusune ek secenekler
+    sozluk[f'DictKey_ActionRadioText_{20900 + i}'] = yazi; EK_BASLANGIC.append(a_radio(f'DictKey_ActionRadioText_{20900 + i}', bayrak))
+if any(s.get('ucus') for s in S): EK_BASLANGIC.append(a_script(ucus_kitapligi()))
+T = [('triggerStart', 'basla ' + S[0]['id'], [], [a_cmd(816), a_radio('DictKey_ActionRadioText_20900', D.SKIP)] + EK_BASLANGIC + baslat(0))]
 for k in range(len(S) - 1):
     s = S[k]; t = [c_tsf(F(k), s['enaz'])]
     ek = [c_on(B(k))] if s['bosluk'] else []
@@ -68,9 +78,10 @@ m = z.read('mission').decode('utf8')
 eski = set(re.findall(r'\["file"\] = "(ResKey_\w+)"', m))
 m = replace_section(m, 'trig', lua(compile_trig(T), 1, raw=True)); m = replace_section(m, 'trigrules', lua(rules(T), 1))
 m = oyuncu_ayarla(m, KAPLAMA, getattr(D, 'YAKIT_KG', None))
+m = bolge_ekle(m, getattr(D, 'BOLGE', []))
 m = re.sub(r'\["maxDictId"\] = \d+', '["maxDictId"] = 21999', m)
 d = z.read('l10n/DEFAULT/dictionary').decode('utf8')
-d = re.sub(r'\t\["(?:DictKey_ActionText_2[01]\d{3}|DictKey_ActionRadioText_20900)"\] = "(?:[^"\\]|\\.)*",\n', '', d, flags=re.S)  # onceki uretimin metinleri
+d = re.sub(r'\t\["(?:DictKey_ActionText_2[01]\d{3}|DictKey_ActionRadioText_209\d\d)"\] = "(?:[^"\\]|\\.)*",\n', '', d, flags=re.S)  # onceki uretimin metinleri
 ek = ''.join(f'\t["{k}"] = {lua(v, 0)},\n' for k, v in sozluk.items())
 son = '} -- end of dictionary'; assert d.count(son) == 1; d = d.replace(son, ek + son)
 ad_key = re.search(r'\["sortie"\] = "(\w+)"', m).group(1)
