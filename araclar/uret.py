@@ -45,6 +45,7 @@ def baslat(k, once=None):
     r = ses(s['id'])
     if r: a.append(a_sound(r, 2 if ilk else 0))
     a += [a_hl(i, h) for i, h in zip(ISARET(k), s['isaret'])]
+    a += [a_dinle(c, 7000 + 10 * k + i, lo, hi, cihaz) for i, (cihaz, c, lo, hi, *_) in enumerate(s.get('tus') or [])]
     if s['bosluk'] or s['mandal']: a.append(a_wait(B(k)))
     return a
 sozluk['DictKey_ActionRadioText_20900'] = 'Bu adımı geç'
@@ -52,13 +53,17 @@ EK_BASLANGIC = []
 for i, (bayrak, yazi) in enumerate(getattr(D, 'RADYO', []), 1):      # F10 menusune ek secenekler
     sozluk[f'DictKey_ActionRadioText_{20900 + i}'] = yazi; EK_BASLANGIC.append(a_radio(f'DictKey_ActionRadioText_{20900 + i}', bayrak))
 if any(s.get('ucus') for s in S): EK_BASLANGIC.append(a_script(ucus_kitapligi()))
-T = [('triggerStart', 'basla ' + S[0]['id'], [], [a_cmd(816), a_radio('DictKey_ActionRadioText_20900', D.SKIP)] + EK_BASLANGIC + baslat(0))]
+T = list(getattr(D, 'TETIK', []))
+T += [('triggerStart', 'basla ' + S[0]['id'], [], [a_cmd(816), a_radio('DictKey_ActionRadioText_20900', D.SKIP)] + EK_BASLANGIC + baslat(0))]
 for k in range(len(S) - 1):
     s = S[k]; t = [c_tsf(F(k), s['enaz'])]
     ek = [c_on(B(k))] if s['bosluk'] else []
     ek += [c_arg(*x) for x in s['arg']]
     for ad, bayrak, kosullar in getattr(D, 'YARDIMCI', []):
         if ad == s['id']: T.append(('triggerOnce', f'bayrak {bayrak} {ad}', [[c_tsf(F(k), 1)] + x for x in kosullar], [a_set(bayrak)]))
+    for i, (_, _, _, _, arg, alo, ahi) in enumerate(s.get('tus') or []):      # tusa basildi: komut dinleme veya dugmenin konumu
+        T.append(('triggerOnce', f'tus {s["id"]} {i}', [[c_on(F(k)), c_on(7000 + 10 * k + i)], [c_on(8000 + 10 * k + i), c_arg(arg, alo, ahi)]], [a_set(6000 + 10 * k + i)]))
+        T.append(('triggerOnce', f'tus serbest {s["id"]} {i}', [[c_on(F(k)), c_arg(arg, -0.3, 0.3)]], [a_set(8000 + 10 * k + i)]))      # onceki adimdan basili kalan dugme sayilmaz
     if s['mandal']:
         T.append(('triggerOnce', 'mandal ' + s['id'], [[c_tsf(F(k), 2)] + s['mandal']], [a_set(M(k))]))
         alt = [t + [c_on(M(k))], t + [c_on(B(k))]]

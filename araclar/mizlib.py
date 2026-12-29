@@ -33,9 +33,9 @@ def a_hl(i, h):
     if isinstance(h, str): h = (h, 0)
     if len(h) == 2:
         return f'a_cockpit_highlight({i}, {q(h[0])}, {num(h[1])}, {q("")})', dict(predicate='a_cockpit_highlight', highlight_id=i, element_name=h[0], size_of_box=h[1], COCKPIT_ADDITIONAL_PLUGIN='', zone='')
-    x, y, z, s = h
-    return (f'a_cockpit_highlight_position({i}, {num(x)}, {num(y)}, {num(z)}, {num(s)}, {num(s)}, {num(s)})',
-            dict(predicate='a_cockpit_highlight_position', highlight_id=i, in_cockpit_position_x=x, in_cockpit_position_y=y, in_cockpit_position_z=z, size_of_box_x=s, size_of_box_y=s, size_of_box_z=s, zone=''))
+    x, y, z, *b = h; sx, sy, sz = b if len(b) == 3 else b * 3      # (ileri, yukari, sag, kutu) veya (.., derinlik, yukseklik, genislik)
+    return (f'a_cockpit_highlight_position({i}, {num(x)}, {num(y)}, {num(z)}, {num(sx)}, {num(sy)}, {num(sz)})',
+            dict(predicate='a_cockpit_highlight_position', highlight_id=i, in_cockpit_position_x=x, in_cockpit_position_y=y, in_cockpit_position_z=z, size_of_box_x=sx, size_of_box_y=sy, size_of_box_z=sz, zone=''))
 
 def compile_trig(triggers):
     """triggers: [(tur, yorum, [[kosul,...], ...(veya)], [eylem,...])]"""
@@ -45,7 +45,9 @@ def compile_trig(triggers):
         if kind == 'triggerOnce': body += f' mission.trig.func[{n}]=nil;'
         A[n] = body
         C[n] = 'return(' + ' or '.join(' and '.join(c[0] for c in alt) for alt in alts) + ' )' if alts else 'return(true)'
-        (FS if kind == 'triggerStart' else F)[n] = f'if mission.trig.conditions[{n}]() then mission.trig.actions[{n}]() end'
+        if kind == 'triggerFront':      # kosul her yeniden dogru oldugunda bir kez calisir
+            F[n] = f'if mission.trig.conditions[{n}]() then if not mission.trig.flag[{n}] then mission.trig.actions[{n}](); mission.trig.flag[{n}] = true;end; else mission.trig.flag[{n}] = false; end;'
+        else: (FS if kind == 'triggerStart' else F)[n] = f'if mission.trig.conditions[{n}]() then mission.trig.actions[{n}]() end'
         FL[n] = True
     return dict(actions=A, events={}, custom={}, func=F, flag=FL, conditions=C, customStartup={}, funcStartup=FS)
 
@@ -84,6 +86,17 @@ def a_picture_stop(): return 'a_out_picture_stop()', dict(predicate='a_out_pictu
 
 def a_script(k): return f'a_do_script({q(k)})', dict(predicate='a_do_script', text=k)
 
+def c_yazi(eleman, metin, ekran=6):
+    """Kokpit ekranindaki yazi esit mi. ekran 6: kucuk veri ekrani (DED). Eleman adlari: Cockpit/Scripts/Displays/Common/indicator/DED/Pages."""
+    return f'c_indication_txt_equal_to({ekran}, {q(eleman)}, {q(metin)})', dict(predicate='c_indication_txt_equal_to', indicator_id=ekran, element_name=eleman, element_value=metin, coalitionlist='red', zone='')
+def dolgulu(deger, en):
+    """Ekran alani deger soldan veya sagdan boslukla doldurulmus olabilir: en harfe kadar butun yazilislar."""
+    return [' ' * s + deger + ' ' * (n - len(deger) - s) for n in range(len(deger), en + 1) for s in range(n - len(deger) + 1)]
+def a_deger(f, v): return f'a_set_flag_value({f}, {v})', dict(predicate='a_set_flag_value', flag=f, value=v, zone='')
+def a_dinle(komut, bayrak, lo, hi, cihaz):
+    """Kokpit komutu bu aralikta bir degerle gelince bayragi acar (tusa basildigini kacirmadan yakalar)."""
+    return f'a_start_listen_command({komut}, {bayrak}, 1, {num(lo)}, {num(hi)}, {cihaz})', dict(predicate='a_start_listen_command', command=komut, flag=bayrak, hit_count=1, min_value=lo, max_value=hi, cockpit_device=cihaz, zone='')
+
 CANLI_LUA = """local T=[[%s]] local son=nil
 local function dur(n) local v=trigger.misc.getUserFlag(n) return v==true or (type(v)=='number' and v~=0) end
 local function f(_,t)
@@ -115,6 +128,7 @@ def ucus_script(metin, bayraklar, govde):
 
 def bolge_ekle(m, bolgeler):
     """[(id, ad, x, y, yaricap)]: tetik bolgesi ekler; ayni adli eski bolge degistirilir."""
+    if not bolgeler: return m
     i = m.index('\t\t["zones"] = \n\t\t{\n'); e = '\t\t}, -- end of ["zones"]\n'; j = m.index(e, i); b = m[i:j]
     for _, ad, *_ in bolgeler:          # once eskilerin hepsi silinir: numaralarda bosluk kalmasin
         b = re.sub(r'\t\t\t\[\d+\] = \n\t\t\t\{\n(?:(?!\t\t\t\}, -- end).*\n)*?\t\t\t\t\["name"\] = "%s",\n(?:(?!\t\t\t\}, -- end).*\n)*?\t\t\t\}, -- end of \[\d+\]\n' % re.escape(ad), '', b)

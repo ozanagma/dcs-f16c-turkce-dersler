@@ -17,6 +17,7 @@ DCS World F-16C eğitim görevlerinin adım adım, Türkçe sürümleri. Uçağ�
 |---|---|---|
 | 4. Düz Yaklaşma ile İniş | `dersler/04 - Düz Yaklaşma ile İniş.miz` | Sesli sürüm hazır. Oyun dışında simüle edildi, bu sürüm oyunda henüz denenmedi |
 | 5. Tepe Dönüşü ile İniş | `dersler/05 - Tepe Dönüşü ile İniş.miz` | Sesli sürüm hazır. Oyun dışında simüle edildi, oyunda henüz denenmedi |
+| 6. Ön Panel Kontrolleri | `dersler/06 - Ön Panel Kontrolleri.miz` | Sesli sürüm hazır. Oyun dışında simüle edildi, oyunda henüz denenmedi |
 
 ## Kurulum
 
@@ -34,6 +35,8 @@ python3 araclar/sinama.py /tmp/yeni.miz
 ```
 
 5. ders için modül adı `ders05`, sınama `araclar/sinama05.py`'dir. Bu sınama paterni basit bir uçuş modeliyle uçurur ve canlı yönlendirme betiklerini gerçek Lua ile çalıştırır (`liblua5.4` gerekir). Şemaları `araclar/resim05.py` çizer (Pillow gerekir), canlı yönlendirmenin kodu `araclar/ucus.lua` içindedir.
+
+6. ders için modül adı `ders06`, sınama `araclar/sinama06.py`'dir. Bu ders düğmeye basılıp basılmadığına değil, küçük ekranda (DED) doğru sayfanın veya değerin görünüp görünmediğine bakar (`c_yazi`, DCS'in `c_indication_txt_equal_to` koşulu). Oyun ekran yazısını vermezse düğme basışı kontrol edilir. Ders bitince hangi yolun çalıştığı `dcs.log` dosyasına `DERS06` satırıyla yazılır. Şemaları `araclar/resim06.py` çizer.
 
 ## Seslendirmek
 

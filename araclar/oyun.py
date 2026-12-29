@@ -51,25 +51,28 @@ class Gorev:
         T = m['"trig"']; un = lambda x: x[1:-1].replace('\\"', '"')
         s.C = {int(k): compile(un(v)[len('return('):-1].strip(), k, 'eval') for k, v in T['"conditions"'].items()}
         s.A = {int(k): [compile(a.strip(), k, 'eval') for a in re.findall(r'(?:[^;"]|"(?:[^"\\]|\\.)*")+', un(v)) if a.strip() and not a.strip().startswith('mission.trig')] for k, v in T['"actions"'].items()}
+        s.surekli = {int(k) for k, v in m['"trigrules"'].items() if v['"predicate"'] == '"triggerFront"'}
+        s.baslangic = [int(k) for k, v in m['"trigrules"'].items() if v['"predicate"'] == '"triggerStart"']
         assert set(s.C) == set(s.A) == {int(k) for k in m['"trigrules"']}
-        f = lambda v: float(v.strip('"')); s.bolge = {int(b['"zoneId"']): (f(b['"x"']), f(b['"y"']), f(b['"radius"'])) for b in m['"triggers"']['"zones"'].values()}
+        f = lambda v: float(v.strip('"')); s.bolge = {int(b['"zoneId"']): (f(b['"x"']), f(b['"y"']), f(b['"radius"'])) for b in (m.get('"triggers"', {}).get('"zones"') or {}).values()}
 
 class Oyun:
     """Bir oynanis. Ucak dondurulmusken (dur) hareket etmez. pilot(o, dt) her 0.1 sn cagrilir."""
     def __init__(s, g, ucak, arg, betik=True):
         s.g = g; s.u = ucak; s.t = 0; s.flag = {}; s.arg = {a: 0.0 for a in range(1000)}; s.arg.update(arg); s.dur = False; s.resim = None; s.pilot = lambda o, dt: 0
-        s.hl = {}; s.txt = ''; s.bek = None; s.done = set(); s.uyari = []; s.cur = None; s.son = None; s.gunluk = []; s.betik = betik; s.lua = Lua(); s.nout = 0; s.radyo = {}
+        s.hl = {}; s.txt = ''; s.bek = None; s.done = set(); s.uyari = []; s.cur = None; s.son = None; s.gunluk = []; s.betik = betik; s.lua = Lua(); s.nout = 0; s.ekran = {}; s.dinle = {}; s.dogru = set(); s.radyo = {}
         def bolgede(u, b): x, z, r = g.bolge[b]; return math.hypot(s.u.x - x, s.u.z - z) <= r
         def yon(u, lo, hi): return lo <= s.u.burun <= hi
         s.env = dict(c_time_since_flag=lambda f, n: f in s.flag and s.t - s.flag[f] >= n, c_flag_is_true=lambda f: f in s.flag, c_flag_is_false=lambda f: f not in s.flag,
           c_argument_in_range=lambda a, lo, hi, _: lo <= s.arg[a] <= hi, c_unit_in_zone=bolgede, c_unit_heading=yon, c_unit_bank=lambda u, lo, hi: lo <= s.u.yatis <= hi,
+          c_indication_txt_equal_to=lambda e, ad, y: s.ekran.get(ad) == y, a_set_flag_value=s.deger, a_start_listen_command=lambda k, f, n, lo, hi, c: s.dinle.__setitem__(f, (c, k, lo, hi)),
           c_unit_speed_lower=lambda u, v: s.u.v < v, c_unit_altitude_lower_AGL=lambda u, h: s.u.y - 21 < h, true=True, false=False,
           getValueDictByKey=lambda k: g.dic[k], getValueResourceByKey=lambda k: g.res[k],
           a_out_text_delay=s.yaz, a_out_sound=s.cal, a_out_sound_stop=lambda: 0, a_set_flag=s.bayrak, a_clear_flag=lambda f: s.flag.pop(f, 0),
           a_out_picture=lambda f, n, c, d, h, v, b, u: (g.z.getinfo('l10n/DEFAULT/' + f), setattr(s, 'resim', f)), a_out_picture_stop=lambda: setattr(s, 'resim', None),
           c_start_wait_for_user=lambda f, b: setattr(s, 'bek', f), a_set_command=lambda c: setattr(s, 'dur', not s.dur), a_add_radio_item=lambda ad, f, v: s.radyo.__setitem__(ad, f), a_activate_group=lambda gr: 0, a_show_route_gates_for_unit=lambda *a: 0,
           a_cockpit_highlight=lambda i, n, b, _: s.hl.__setitem__(i, n), a_cockpit_highlight_position=lambda i, *p: s.hl.__setitem__(i, p), a_cockpit_remove_highlight=lambda i: s.hl.pop(i), a_do_script=s.calistir)
-        s.durum(); s.kos(1)
+        s.durum(); [s.kos(k) for k in g.baslangic]
     def durum(s):
         s.lua('ST=' + s.u.lua()); s.arg[15] = s.u.aoa / 35
         for a in (350, 351, 352): s.arg[a] = 1.0 if s.u.takim > .99 else 0.0
@@ -78,6 +81,11 @@ class Oyun:
     def bayrak(s, f):
         s.flag[f] = s.t; s.lua(f"FL['{f}']=1")
         if 1000 <= f < 2000: s.cur = f - 1000
+    def deger(s, f, v): s.flag[f] = s.t; s.lua(f"FL['{f}']={v}")
+    def komut(s, cihaz, k, v):
+        """Kokpit komutu: dinleyen bayraklar acilir (bir kez)."""
+        for f, (c, kk, lo, hi) in list(s.dinle.items()):
+            if (c, kk) == (cihaz, k) and lo <= v <= hi: del s.dinle[f]; s.bayrak(f)
     def cal(s, f, d): s.g.z.getinfo('l10n/DEFAULT/' + f); s.son = f
     def yaz(s, t, sn, temiz, g):
         if temiz: s.txt = t
@@ -95,8 +103,11 @@ class Oyun:
                 if int(f) not in s.flag: s.flag[int(f)] = s.t
             y = s.lua("local r=OUT[#OUT] or '' OUT={} return r")
             if y: s.txt = y; s.gunluk.append((s.t, s.cur, y))
-            h = s.lua("return table.concat(LOG,'; ')"); assert not h, ('betik hatasi', h)
+            h = s.lua("return table.concat(LOG,'; ')"); assert 'DERS06' in h or not h, ('betik hatasi', h)
             for k in sorted(s.g.C):
-                if k not in s.done and eval(s.g.C[k], {}, s.env): s.kos(k)
+                if k in s.done and k not in s.g.surekli: continue
+                e = eval(s.g.C[k], {}, s.env)
+                if e and k not in s.dogru: s.kos(k)
+                if k in s.g.surekli: (s.dogru.add if e else s.dogru.discard)(k)
     def bosluk(s):
         if s.bek: s.flag[s.bek] = s.t; s.bek = None
